@@ -20,14 +20,11 @@ const known = new Map<string, Frame>()
  * the timers of a test runner, and for what a library does later by itself.
  */
 export function librariesAlone(): string[] {
-  const files: string[] = []
-  for (const site of captureSites()) {
-    const file = site.getFileName()
-    if (!file || file.startsWith('node:') || isOwn(file)) continue
-    if (!isLibrary(file)) return []
-    files.push(file)
-  }
-  return packagesOf(files)
+  const files = captureSites()
+    .map((site) => site.getFileName())
+    .filter((file) => file && !file.startsWith('node:') && !isOwn(file)) as string[]
+  if (!files.length) return ['node']
+  return files.every(isLibrary) ? packagesOf(files) : []
 }
 
 /** The packages between a call and the app. */

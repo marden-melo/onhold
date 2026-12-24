@@ -121,23 +121,26 @@ Ele não confia nas opções, porque uma opção pode não fazer nada. Em cada c
 
 Quando não há prova, a linha vai para `Unknown`, com o motivo, e não faz seu build falhar. O `--silence` tira a dúvida.
 
-Ele foi testado com os clientes da tabela acima dentro de apps feitos com Express 5.3, Fastify 5.12 e Next.js 16.5, e em testes rodados por Jest 30, Vitest 5, Mocha 12 e `node:test`, sempre contra servidores locais.
+Ele foi testado contra servidores locais com os clientes da tabela acima, com apps feitos com Express 5.3, Fastify 5.12 e Next.js 16.5, e com testes rodados por Jest 30, Vitest 5, Mocha 12 e `node:test`.
 
 ## O que ele faz com o seu app
 
-Sem `--silence`, nenhuma chamada é alterada, atrasada ou bloqueada. O onhold carrega um arquivo pequeno em cada processo Node.js por meio de `NODE_OPTIONS`. Ele usa os canais de diagnóstico do Node.js e envolve `fetch`, `setTimeout`, `AbortSignal.timeout`, `AbortSignal.any` e o `addEventListener` dos sinais de cancelamento, só para tomar notas.
+Sem `--silence`, nenhuma chamada é alterada, atrasada ou bloqueada. O onhold carrega um arquivo pequeno em cada processo Node.js por meio de `NODE_OPTIONS`. Ele usa os canais de diagnóstico do Node.js e envolve `fetch`, `setTimeout`, `AbortSignal.timeout`, `AbortSignal.any` e o `addEventListener` dos sinais de cancelamento, só para tomar notas. Na máquina das medições acima, cada chamada levou cerca de 0,05 ms a mais, e cada processo cerca de 20 ms a mais para começar.
 
-Ele não faz nenhuma chamada de rede própria. O relatório tem serviços, arquivos, linhas e tempos. Nunca tem caminhos, parâmetros, cabeçalhos ou conteúdo.
+Você pode notá-lo em dois lugares: `NODE_OPTIONS` tem uma opção a mais, e a pilha de um erro que vem do `fetch` pode ter uma linha do onhold.
+
+Ele não faz nenhuma chamada de rede própria. O relatório tem serviços, arquivos, linhas e tempos. Nunca tem o caminho ou os parâmetros da URL, cabeçalhos ou conteúdo.
 
 ## Limites
 
 - **Ele só vê as chamadas que acontecem.** Uma página que você não abriu ou um caminho sem teste não está no relatório.
 - **Só HTTP e só Node.js.** Bancos de dados, filas, `http2` usado direto, gRPC, `curl` e o navegador não estão cobertos. Servidores no seu próprio computador aparecem à parte e não são julgados.
-- **Ele olha a chamada, não o que está em volta.** Se o seu código desiste de um grupo de chamadas com um temporizador que começou bem antes delas, o onhold pode dizer que a chamada pode esperar para sempre. Isso é verdade para a chamada, que continua aberta, mas o seu app segue em frente. O `--silence` mostra.
+- **Ele olha a chamada, não o que está em volta.** Se algo em volta dela desiste, como o limite de tempo de um framework ou de um teste, o onhold ainda pode dizer que a chamada pode esperar para sempre. Isso é verdade para a chamada, que continua aberta, mas o seu app segue em frente. O `--silence` mostra.
 - Algumas bibliotecas, como `got` e `stripe`, enviam a requisição mais tarde, quando o Node.js já não sabe quem pediu. O relatório mostra então a biblioteca e "line not seen".
 - O `--silence` age em conexões diretas. Atrás de um proxy HTTP, o app se conecta ao proxy, e não ao serviço.
 - O tempo para conectar não está no relatório. Com um endereço que nunca responde, o `fetch` desistiu depois de uns 12 segundos e o `http` depois de uns 77, que é um limite do macOS.
-- Um processo não é observado se um script substitui `NODE_OPTIONS` ou se ele começa com o ambiente vazio. O onhold avisa do primeiro caso quando o vê no seu `package.json`.
+- Um processo não é observado se um script substitui `NODE_OPTIONS` ou se ele começa com um ambiente sem essa variável, como fazem alguns workers. O onhold avisa do primeiro caso quando o vê no seu `package.json`.
+- Apps que usam o modelo de permissões do Node.js (`--permission`) não iniciam com o onhold, a menos que possam ler os arquivos dele.
 
 Ele precisa do Node.js 22.18 ou mais novo e não tem dependências.
 

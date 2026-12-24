@@ -44,7 +44,13 @@ interface Turn {
   /** The packages that made the calls. */
   libraries: string[]
   timers: Timer[]
-  signals: AbortSignal[]
+  signals: Listened[]
+}
+
+/** A signal that something started to listen to. */
+interface Listened {
+  signal: AbortSignal
+  libraries: string[]
 }
 
 /** Timers shorter than this are not there to limit a call. */
@@ -102,8 +108,8 @@ function readTimer({ handle, listener, args }: Timer): Ends {
   return ends === 'maybe' && /timeout/i.test(text) && !ONLY_TELLS.test(text) ? 'yes' : ends
 }
 
-/** The timers of a test runner or of the pool of a database say nothing about a call. */
-const mayLimit = ({ libraries }: Timer, callers: string[]) =>
+/** What a test runner or the pool of a database does by itself says nothing about a call. */
+const mayLimit = ({ libraries }: Timer | Listened, callers: string[]) =>
   !libraries.length || libraries.some((name) => callers.includes(name))
 
 const timerEnds = (timer: Timer): Ends => (timer.ends ??= readTimer(timer))
@@ -215,7 +221,9 @@ export class Guards {
     const enders = timers.filter(
       (timer) => mayLimit(timer, libraries) && timerEnds(timer) === 'yes',
     )
-    const known = seen.filter((signal) => limitOf(signal).ms !== null)
+    const known = seen.filter(
+      (found) => mayLimit(found, libraries) && limitOf(found.signal).ms !== null,
+    )
     return enders.length + known.length >= calls
   }
 
@@ -239,7 +247,10 @@ export class Guards {
   }
 
   #addSignals(limits: number[], clues: (number | null)[], hasTimer: boolean): void {
-    const candidates = this.#own === undefined ? this.#turn.signals : this.#own ? [this.#own] : []
+    const seen = this.#turn.signals
+      .filter((found) => mayLimit(found, this.#libraries))
+      .map(({ signal }) => signal)
+    const candidates = this.#own === undefined ? seen : this.#own ? [this.#own] : []
     if (!candidates.length) return
     const known = candidates.map(limitOf)
     const times = known.map(({ ms }) => ms).filter((ms) => ms !== null)
@@ -329,7 +340,7 @@ export function watchGuards(): void {
     value: new Proxy(addEventListener, {
       apply(target, self, args) {
         if (!ignoring && args[0] === 'abort' && self instanceof AbortSignal) {
-          currentTurn().signals.push(self)
+          currentTurn().signals.push({ signal: self, libraries: librariesAlone() })
         }
         return Reflect.apply(target, self, args) as unknown
       },

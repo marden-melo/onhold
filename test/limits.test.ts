@@ -69,6 +69,19 @@ it('does not take the timers of other libraries for a limit', async () => {
   assert.equal(report.findings[0]!.status, 'long')
 })
 
+it('does not take the time limit of node:test for a limit', async () => {
+  const file = writeFile(
+    'limited.mjs',
+    `import http from 'node:http'
+    import { test } from 'node:test'
+    test('a call', { timeout: 5000 }, () => new Promise((resolve) => {
+      http.get('http://service.test:' + process.env.PORT, (answer) => answer.resume().on('end', resolve))
+    }))`,
+  )
+  const { report } = await reportOf(['--test', file])
+  assert.equal(report.findings[0]!.status, 'forever')
+})
+
 describe('does not mix calls that start in the same instant', { concurrency: 3 }, () => {
   const together = async (...names: string[]) => {
     const { report } = await reportOf([app, names.join('+')])

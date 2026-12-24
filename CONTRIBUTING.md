@@ -30,6 +30,7 @@ node src/cli.ts -- node examples/server.js
 | `src/watch.ts`         | Follows each call and writes down what may end it                |
 | `src/guards.ts`        | Finds the timers and the abort signals that belong to a call     |
 | `src/frames.ts`        | Finds where in the code the call was made                        |
+| `src/places.ts`        | Turns a stack into a line of the app, with `source-maps.ts`      |
 | `src/silence.ts`       | Sends the silenced hosts to the silent server                    |
 | `src/evidence.ts`      | What the app writes and the command line reads                   |
 | `src/cli.ts`           | The command line                                                 |
@@ -38,10 +39,9 @@ node src/cli.ts -- node examples/server.js
 | `src/notes.ts`         | The temporary folder with what each process wrote                |
 | `src/silent-server.ts` | The servers that never answer, with the help of `certificate.ts` |
 | `src/report.ts`        | Judges each call and compares reports                            |
-| `src/places.ts`        | Turns a stack into a line of the app, with `source-maps.ts`      |
 | `src/format.ts`        | The text it prints                                               |
 
-The first six run or are read inside someone else's app. The others run in the process of onhold.
+The first seven run or are read inside someone else's app. The others run in the process of onhold.
 
 ## Rules that keep it trustworthy
 

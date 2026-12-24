@@ -349,6 +349,8 @@ function watchUndici(): void {
         answer: read(request.headersTimeout, 'headers timeout'),
         body: read(request.bodyTimeout, 'body timeout'),
       })
+      const call = calls.get(request)
+      if (call) saveSoon(call)
     },
   )
   listen<{ request: UndiciRequest; response: { statusCode: number; headers: Buffer[] } }>(

@@ -183,6 +183,8 @@ describe('the command line', { concurrency: 3 }, () => {
       [[], /Say what to run/, 2],
       [['--max', 'soon', 'node'], /"soon" is not a time/, 2],
       [['--silence', '//', 'node'], /is not a host/, 2],
+      [['--silence', 'localhost', 'node'], /Say which port, as in localhost:4000/, 2],
+      [['--baseline', writeFile('bad.json', '{"findings":[null]}'), 'node'], /is not a report/, 2],
       [['--wrong', 'node'], /--wrong/, 2],
       [['--baseline', join(folder, 'none.json'), 'node'], /Could not read the report/, 2],
       [['no-such-command-here'], /There is no command/, 127],

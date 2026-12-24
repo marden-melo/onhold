@@ -6,7 +6,14 @@ import { DIR_VARIABLE, SILENCE_VARIABLE } from './evidence.ts'
 import { formatHolds, formatNew, formatReport, parseTime, waited, worstHost } from './format.ts'
 import { findScriptThatReplacesOptions, withPreload } from './node-options.ts'
 import { Notebook } from './notes.ts'
-import { createReport, isProblem, newProblems, parseReport, type Report } from './report.ts'
+import {
+  createReport,
+  isLocal,
+  isProblem,
+  newProblems,
+  parseReport,
+  type Report,
+} from './report.ts'
 import { CommandNotFound, run, type Ending } from './run.ts'
 import { startSilence } from './silent-server.ts'
 import { sourceReader } from './source-maps.ts'
@@ -194,9 +201,11 @@ function readOptions(args: string[]) {
 function readHost(text: string): string {
   const address = URL.parse(text.includes('://') ? text : `http://${text}`)
   if (!address?.hostname) throw new UsageError(`"${text}" is not a host, such as api.example.com`)
-  const isUsual = !address.port
   const name = address.hostname.replace(/^\[|\]$/g, '')
-  return isUsual ? name : `${name}:${address.port}`
+  if (address.port) return `${name}:${address.port}`
+  // Without it, the database of this computer would stop answering too.
+  if (isLocal(address.hostname)) throw new UsageError(`Say which port, as in ${name}:4000.`)
+  return name
 }
 
 function readReport(file: string): Report {
@@ -218,7 +227,9 @@ function save(file: string, report: Report): void {
 try {
   process.exitCode = await main(process.argv.slice(2))
 } catch (error) {
-  if (!(error instanceof UsageError || error instanceof CommandNotFound)) throw error
+  // The system refused something, such as the temporary folder.
+  const isOfSystem = error instanceof Error && 'syscall' in error
+  if (!(error instanceof UsageError || error instanceof CommandNotFound || isOfSystem)) throw error
   say(error.message)
   if (error instanceof UsageError) console.error('See the options with: onhold --help')
   process.exitCode = error instanceof CommandNotFound ? 127 : 2

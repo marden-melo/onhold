@@ -139,6 +139,10 @@ export function newProblems(accepted: Report, { findings }: Report): Finding[] {
 
 export function parseReport(text: string): Report {
   const report = JSON.parse(text) as Partial<Report> | null
-  if (!Array.isArray(report?.findings)) throw new Error('it is not a report of onhold')
+  const isValid = (finding: Partial<Finding> | null) =>
+    typeof finding?.host === 'string' && ORDER.includes(finding.status!)
+  if (!Array.isArray(report?.findings) || !report.findings.every(isValid)) {
+    throw new Error('it is not a report of onhold')
+  }
   return report as Report
 }

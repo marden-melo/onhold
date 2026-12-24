@@ -3,18 +3,18 @@
 Rode seu app Node.js com o onhold e veja qual serviço de fora poderia travá-lo ao aceitar uma requisição e nunca responder.
 
 [![CI](https://github.com/marden-melo/onhold/actions/workflows/ci.yml/badge.svg)](https://github.com/marden-melo/onhold/actions/workflows/ci.yml)
-[![npm](https://img.shields.io/npm/v/onhold)](https://www.npmjs.com/package/onhold)
+[![npm](https://img.shields.io/npm/v/onhold-cli)](https://www.npmjs.com/package/onhold-cli)
 
 [English](https://github.com/marden-melo/onhold/blob/main/README.md)
 
 ```sh
-npx onhold -- npm run dev
+npx onhold-cli -- npm run dev
 ```
 
 Use o app como de costume e pare com Ctrl+C. Este é [um servidor pequeno](https://github.com/marden-melo/onhold/blob/main/examples/server.js) depois de uma visita à página dele:
 
 ```
-$ npx onhold -- node examples/server.js
+$ npx onhold-cli -- node examples/server.js
 http://localhost:3000
 
 onhold  Node.js 24.21.0, 4 calls to 4 services
@@ -30,7 +30,7 @@ Ends within 60 s
   api.frankfurter.dev  examples/server.js:29  fetch  5 s
 
 To see what the app does when a service stops answering:
-  npx onhold --silence brasilapi.com.br -- node examples/server.js
+  npx onhold-cli --silence brasilapi.com.br -- node examples/server.js
 ```
 
 A saída é real, de 23 de dezembro de 2026. Duas chamadas podem esperar para sempre, uma pode esperar 5 minutos e só a última termina em menos de 60 segundos. A chamada ao `brasilapi.com.br` até tem `timeout: 5000`, mas essa opção do Node.js só envia um evento, e ninguém está ouvindo.
@@ -40,7 +40,7 @@ A saída é real, de 23 de dezembro de 2026. Duas chamadas podem esperar para se
 `--silence` faz um serviço aceitar cada requisição e nunca responder. O resto funciona normalmente, então você pode abrir o app e ver o que uma pessoa veria:
 
 ```
-$ npx onhold --silence viacep.com.br -- node examples/server.js
+$ npx onhold-cli --silence viacep.com.br -- node examples/server.js
 http://localhost:3000
 onhold: viacep.com.br will not answer the call from examples/server.js:8.
 
@@ -93,14 +93,14 @@ Os SDKs da Stripe, da OpenAI e da Anthropic têm uma opção `timeout` no constr
 O onhold sai com 1 quando uma chamada pode esperar demais, então seus testes podem verificar isso:
 
 ```sh
-npx onhold -- npm test
+npx onhold-cli -- npm test
 ```
 
 Se há chamadas que você aceita por enquanto, salve o relatório, faça commit dele e falhe só pelo que for novo ou pior:
 
 ```sh
-npx onhold --save onhold.json -- npm test
-npx onhold --baseline onhold.json -- npm test
+npx onhold-cli --save onhold.json -- npm test
+npx onhold-cli --baseline onhold.json -- npm test
 ```
 
 Uma chamada é a mesma enquanto o serviço, o arquivo e a biblioteca forem os mesmos. A linha pode mudar.

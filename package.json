@@ -1,5 +1,5 @@
 {
-  "name": "onhold",
+  "name": "onhold-cli",
   "version": "0.1.0",
   "description": "Run your Node.js app and see which outside service could freeze it by not answering.",
   "keywords": [

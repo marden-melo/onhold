@@ -29,8 +29,8 @@ jobs:
       - name: Publish, unless this version is already on npm
         run: |
           version=$(node -p "require('./package.json').version")
-          if [ -n "$(npm view "onhold@$version" version 2>/dev/null)" ]; then
-            echo "onhold $version is already on npm"
+          if [ -n "$(npm view "onhold-cli@$version" version 2>/dev/null)" ]; then
+            echo "onhold-cli $version is already on npm"
           else
             npm publish
           fi

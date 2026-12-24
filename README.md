@@ -3,18 +3,18 @@
 Run your Node.js app under onhold and see which outside service could freeze it by accepting a request and never answering.
 
 [![CI](https://github.com/marden-melo/onhold/actions/workflows/ci.yml/badge.svg)](https://github.com/marden-melo/onhold/actions/workflows/ci.yml)
-[![npm](https://img.shields.io/npm/v/onhold)](https://www.npmjs.com/package/onhold)
+[![npm](https://img.shields.io/npm/v/onhold-cli)](https://www.npmjs.com/package/onhold-cli)
 
 [Português](https://github.com/marden-melo/onhold/blob/main/README.pt-BR.md)
 
 ```sh
-npx onhold -- npm run dev
+npx onhold-cli -- npm run dev
 ```
 
 Use the app as you normally do, then stop it with Ctrl+C. This is [a small server](https://github.com/marden-melo/onhold/blob/main/examples/server.js) after one visit to its page:
 
 ```
-$ npx onhold -- node examples/server.js
+$ npx onhold-cli -- node examples/server.js
 http://localhost:3000
 
 onhold  Node.js 24.21.0, 4 calls to 4 services
@@ -30,7 +30,7 @@ Ends within 60 s
   api.frankfurter.dev  examples/server.js:29  fetch  5 s
 
 To see what the app does when a service stops answering:
-  npx onhold --silence brasilapi.com.br -- node examples/server.js
+  npx onhold-cli --silence brasilapi.com.br -- node examples/server.js
 ```
 
 The output is real, from December 23, 2026. The call to `brasilapi.com.br` even has `timeout: 5000`, but that option of Node.js only sends an event, and nobody listens to it.
@@ -40,7 +40,7 @@ The output is real, from December 23, 2026. The call to `brasilapi.com.br` even 
 `--silence` makes a host accept each request and never answer. Everything else works as usual, so you can open your app and look at what a person would see:
 
 ```
-$ npx onhold --silence viacep.com.br -- node examples/server.js
+$ npx onhold-cli --silence viacep.com.br -- node examples/server.js
 http://localhost:3000
 onhold: viacep.com.br will not answer the call from examples/server.js:8.
 
@@ -93,14 +93,14 @@ The SDKs of Stripe, OpenAI and Anthropic have a `timeout` option in the construc
 onhold exits with 1 when a call can wait for too long, so your tests can check it:
 
 ```sh
-npx onhold -- npm test
+npx onhold-cli -- npm test
 ```
 
 If there are calls that you accept for now, save the report, commit it, and fail only for what is new or worse:
 
 ```sh
-npx onhold --save onhold.json -- npm test
-npx onhold --baseline onhold.json -- npm test
+npx onhold-cli --save onhold.json -- npm test
+npx onhold-cli --baseline onhold.json -- npm test
 ```
 
 A call is the same one while its host, file and library are the same. Its line can change.

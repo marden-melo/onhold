@@ -30,7 +30,7 @@ describe('the command line', { concurrency: 3 }, () => {
       /Can wait longer than 60 s\n +fetch-long\.test:\d+ +test\/app\.mjs:\d+ +fetch +5 min\n/,
     )
     assert.match(stderr, /Ends within 60 s\n +http-timeout-ok\.test/)
-    assert.match(stderr, /npx onhold --silence http-forever\.test:\d+ -- /)
+    assert.match(stderr, /npx onhold-cli --silence http-forever\.test:\d+ -- /)
     assert.equal(exit, 1)
   })
 

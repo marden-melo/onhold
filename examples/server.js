@@ -1,5 +1,5 @@
 // The app of the README: one page that asks four services. Run it from this repository:
-//   npx onhold -- node examples/server.js
+//   npx onhold-cli -- node examples/server.js
 import { createServer } from 'node:http'
 import https from 'node:https'
 import axios from 'axios'

@@ -118,7 +118,7 @@ async function main(args: string[]): Promise<number> {
     const host = worstHost(report)
     if (host) {
       console.error(`\nTo see what the app does when a service stops answering:`)
-      console.error(`  npx onhold --silence ${host} -- ${repeatable(command)}`)
+      console.error(`  npx onhold-cli --silence ${host} -- ${repeatable(command)}`)
     }
   }
   if (options.save !== undefined) save(options.save, report)

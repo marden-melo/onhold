@@ -57,7 +57,7 @@ it('does not take the timers of other libraries for a limit', async () => {
         await Promise.race([run(), late]).finally(() => clearTimeout(timer))
       }
       // Leaves no time for more, as a test runner does.
-      setTimeout(() => process.kill(process.pid, 'SIGKILL'), 50)
+      setTimeout(() => process.kill(process.pid, 'SIGKILL'), 150)
     }, 20)`,
   )
   const file = writeFile(

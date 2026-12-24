@@ -121,6 +121,8 @@ Ele não confia nas opções, porque uma opção pode não fazer nada. Em cada c
 
 Quando não há prova, a linha vai para `Unknown`, com o motivo, e não faz seu build falhar. O `--silence` tira a dúvida.
 
+Ele foi testado com os clientes da tabela acima dentro de apps feitos com Express 5.3, Fastify 5.12 e Next.js 16.5, e em testes rodados por Jest 30, Vitest 5, Mocha 12 e `node:test`, sempre contra servidores locais.
+
 ## O que ele faz com o seu app
 
 Sem `--silence`, nenhuma chamada é alterada, atrasada ou bloqueada. O onhold carrega um arquivo pequeno em cada processo Node.js por meio de `NODE_OPTIONS`. Ele usa os canais de diagnóstico do Node.js e envolve `fetch`, `setTimeout`, `AbortSignal.timeout`, `AbortSignal.any` e o `addEventListener` dos sinais de cancelamento, só para tomar notas.

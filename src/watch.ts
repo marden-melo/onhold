@@ -1,4 +1,5 @@
 /** Runs inside the app. Follows each outgoing HTTP call and writes down what may end it. */
+import { AsyncLocalStorage } from 'node:async_hooks'
 import { randomUUID } from 'node:crypto'
 import { subscribe } from 'node:diagnostics_channel'
 import { renameSync, writeFileSync, writeSync } from 'node:fs'
@@ -41,6 +42,11 @@ interface Call {
   hold?: Hold
 }
 
+interface Fetching {
+  frames: Frame[]
+  signal: AbortSignal | null | undefined
+}
+
 /** The parts of the requests of undici that are read here. */
 interface UndiciRequest {
   origin: string | URL
@@ -68,7 +74,10 @@ const calls = new WeakMap<object, Call>()
 /** Calls that were sent somewhere else, by their next address. */
 const redirects = new Map<string, Call>()
 /** What `fetch` was called with, while it starts the request. */
-let fetching: { frames: Frame[]; signal: AbortSignal | null | undefined } | undefined
+let fetching: Fetching | undefined
+/** The same, for a `fetch` that a framework put around ours and that calls it later. */
+const outerFetching = new AsyncLocalStorage<Fetching>()
+const fetchesOfNext = new WeakSet<object>()
 let silenced: Silence | undefined
 let file = ''
 let nextSave = Infinity
@@ -273,20 +282,33 @@ function saveSoon({ isNew }: Call): void {
 // fetch and undici
 
 function watchFetch(holder: { fetch: typeof fetch }): void {
+  const isOfNext = '__nextPatched' in holder.fetch
   holder.fetch = new Proxy(holder.fetch, {
     apply(target, self, args: Parameters<typeof fetch>) {
-      const [input, init] = args
       const outer = fetching
-      // A Request always has a signal, which does not tell if someone gave it one.
-      const signal = init?.signal ?? (input instanceof Request ? undefined : null)
-      fetching = { frames: captureFrames(), signal }
+      fetching = outerFetching.getStore() ?? describe(args)
+      const work = () => Reflect.apply(target, self, args) as ReturnType<typeof fetch>
       try {
-        return unnoticed(() => Reflect.apply(target, self, args) as ReturnType<typeof fetch>)
+        return unnoticed(isOfNext ? () => outerFetching.run(fetching!, work) : work)
       } finally {
         fetching = outer
+        quietly(watchNext)
       }
     },
   })
+  if (isOfNext) fetchesOfNext.add(holder.fetch)
+}
+
+function describe([input, init]: Parameters<typeof fetch>): Fetching {
+  // A Request always has a signal, which does not tell if someone gave it one.
+  const signal = init?.signal ?? (input instanceof Request ? undefined : null)
+  return { frames: captureFrames(), signal }
+}
+
+/** Next.js replaces `fetch` when it loads a page, and only its own is called by the app. */
+function watchNext(): void {
+  const { fetch } = globalThis
+  if ('__nextPatched' in fetch && !fetchesOfNext.has(fetch)) watchFetch(globalThis)
 }
 
 function watchUndici(): void {
@@ -294,6 +316,7 @@ function watchUndici(): void {
   listen<{ result?: { fetch?: unknown; setGlobalDispatcher?: unknown } }>(
     'tracing:module.require:end',
     ({ result }) => {
+      watchNext()
       if (typeof result?.setGlobalDispatcher !== 'function' || calls.has(result)) return
       if (typeof result.fetch !== 'function') return
       calls.set(result, {} as Call)

@@ -6,7 +6,7 @@ import { isLibrary, original, packageOf } from './places.ts'
 /** Enough to cross the layers of a library and of the framework around the app. */
 const DEPTH = 60
 /** Bundled code only shows where a library ends after its source map is read. */
-const EXTRA_FRAMES = 5
+const EXTRA_FRAMES = 20
 
 const own = new URL('.', import.meta.url)
 const ownFiles = [own.href, fileURLToPath(own)]

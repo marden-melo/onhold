@@ -155,6 +155,23 @@ describe('the command line', { concurrency: 3 }, () => {
     assert.deepEqual([finding!.place, finding!.library], ['src/pay.ts:3', 'some-sdk'])
   })
 
+  it('shows the line of the app when Next.js replaces fetch', async () => {
+    const place = join(folder, 'node_modules', 'some-framework')
+    mkdirSync(place, { recursive: true })
+    writeFileSync(
+      join(place, 'index.js'),
+      `const original = globalThis.fetch
+      const patched = (...args) => new Promise(setImmediate).then(() => original(...args))
+      globalThis.fetch = Object.assign(patched, { __nextPatched: true })`,
+    )
+    const file = writeFile(
+      'page.cjs',
+      `require('some-framework')\n\nfetch('http://service.test:' + process.env.PORT)`,
+    )
+    const { report } = await reportOf([file], [], { cwd: folder })
+    assert.deepEqual([report.findings[0]!.place, report.findings[0]!.library], ['page.cjs:3', null])
+  })
+
   it('warns when a script replaces NODE_OPTIONS', async () => {
     writeFile('package.json', JSON.stringify({ scripts: { dev: 'NODE_OPTIONS=--inspect node x' } }))
     const { stderr } = await execute([cli, 'npm', 'help', 'dev'], { cwd: folder })

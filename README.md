@@ -121,6 +121,8 @@ It does not trust the options, because an option can do nothing. For each call i
 
 When there is no proof, the line goes under `Unknown`, with the reason, and does not fail your build. `--silence` settles it.
 
+It was tested with the clients of the table above inside apps made with Express 5.3, Fastify 5.12 and Next.js 16.5, and in tests run by Jest 30, Vitest 5, Mocha 12 and `node:test`, always against local servers.
+
 ## What it does to your app
 
 Without `--silence`, no call is changed, delayed or blocked. onhold loads a small file in each Node.js process through `NODE_OPTIONS`. It uses the diagnostics channels of Node.js and wraps `fetch`, `setTimeout`, `AbortSignal.timeout`, `AbortSignal.any` and the `addEventListener` of abort signals, only to take notes.

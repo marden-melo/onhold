@@ -95,20 +95,27 @@ export function formatHolds(report: Report, options: FormatOptions = {}): string
 /** How long a silenced call waited, in ms. */
 export const waited = ({ from, to }: Hold, endedAt: number) => (to ?? endedAt) - from
 
-function outcome(finding: Finding, holds: Hold[], endedAt: number): string {
+function outcome({ status, limit }: Finding, holds: Hold[], endedAt: number): string {
   const longest = holds.reduce((a, b) => (waited(b, endedAt) > waited(a, endedAt) ? b : a))
   const time = formatTime(waited(longest, endedAt))
-  const times = holds.length > 1 ? `, the longest of ${holds.length} calls` : ''
-  if (longest.to !== null) {
-    return `stopped waiting after ${time}${longest.error ? ` (${longest.error})` : ''}${times}`
+  const parts = [
+    longest.to === null
+      ? `still waiting after ${time}, when the app ended`
+      : `stopped waiting after ${time}${longest.error ? ` (${longest.error})` : ''}`,
+  ]
+  if (longest.to === null) {
+    if (status === 'forever') parts.push('nothing was found to end it')
+    else if (limit !== null) parts.push(`its limit is ${formatTime(limit)}`)
   }
-  const limit =
-    finding.status === 'forever'
-      ? ', and nothing was found to end it'
-      : finding.limit === null
-        ? ''
-        : `, and its limit is ${formatTime(finding.limit)}`
-  return `still waiting after ${time}, when the app ended${limit}${times}`
+  if (holds.length > 1) parts.push(callsInAll(holds, endedAt))
+  return parts.join('; ')
+}
+
+/** Libraries that try again multiply the time that the person waits. */
+function callsInAll(holds: Hold[], endedAt: number): string {
+  const first = Math.min(...holds.map(({ from }) => from))
+  const last = Math.max(...holds.map(({ to }) => to ?? endedAt))
+  return `${holds.length} calls, ${formatTime(last - first)} from the first to the last`
 }
 
 export function formatNew(problems: Finding[]): string {

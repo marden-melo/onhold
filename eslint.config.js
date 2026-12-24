@@ -11,8 +11,8 @@ export default defineConfig(
     rules: { '@typescript-eslint/no-non-null-assertion': 'off' },
   },
   {
-    // Apps for the tests, which use the globals of Node.js.
-    files: ['test/*.mjs', 'test/*.cjs'],
+    // Apps to be watched, which use the globals of Node.js.
+    files: ['test/*.mjs', 'test/*.cjs', 'examples/*.js'],
     rules: { 'no-undef': 'off' },
   },
 )

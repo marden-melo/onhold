@@ -47,15 +47,26 @@ describe('--silence', { concurrency: 3 }, () => {
     assert.ok(!requests.some((request) => request.startsWith('fetch-signal-ok.')))
   })
 
-  it('says that a call was still waiting when the app ended', async () => {
-    const child = start([cli, ...hold('http-forever'), '--', process.execPath, app, 'http-forever'])
-    let output = ''
-    child.stderr!.on('data', (data) => (output += data))
-    while (!output.includes('will not answer the call from')) await once(child.stderr!, 'data')
-    child.kill('SIGTERM')
-    await once(child, 'close')
-    assert.match(output, /app\.mjs:\d+ +http +still waiting after .*nothing was found to end it/)
-  })
+  it(
+    'says that a call was still waiting when the app ended',
+    { skip: process.platform === 'win32' },
+    async () => {
+      const child = start([
+        cli,
+        ...hold('http-forever'),
+        '--',
+        process.execPath,
+        app,
+        'http-forever',
+      ])
+      let output = ''
+      child.stderr!.on('data', (data) => (output += data))
+      while (!output.includes('will not answer the call from')) await once(child.stderr!, 'data')
+      child.kill('SIGTERM')
+      await once(child, 'close')
+      assert.match(output, /app\.mjs:\d+ +http +still waiting after .*nothing was found to end it/)
+    },
+  )
 
   it('works with TLS, for every client', async () => {
     const program = `

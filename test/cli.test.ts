@@ -172,6 +172,13 @@ describe('the command line', { concurrency: 3 }, () => {
     assert.deepEqual([report.findings[0]!.place, report.findings[0]!.library], ['page.cjs:3', null])
   })
 
+  it('runs the scripts of package.json', async () => {
+    writeFile('package.json', JSON.stringify({ scripts: { hello: 'node -p 6*7' } }))
+    const args = [cli, '--', 'npm', 'run', '--silent', 'hello']
+    const { stdout } = await execute(args, { cwd: folder })
+    assert.equal(stdout.trim(), '42')
+  })
+
   it('warns when a script replaces NODE_OPTIONS', async () => {
     writeFile('package.json', JSON.stringify({ scripts: { dev: 'NODE_OPTIONS=--inspect node x' } }))
     const { stderr } = await execute([cli, 'npm', 'help', 'dev'], { cwd: folder })

@@ -52,7 +52,9 @@ async function start(
     const { code } = error as NodeJS.ErrnoException
     if (code !== 'ENOENT' && !(windows && code === 'EINVAL')) throw error
     if (windows && (await onWindowsPath(program))) {
-      const line = [program, ...args].map((part) => `"${part.replaceAll('"', '""')}"`).join(' ')
+      // In quotes, npm.cmd would look for npm in the current folder instead of its own.
+      const name = /^[\w.-]+$/.test(program) ? program : `"${program}"`
+      const line = [name, ...args.map((arg) => `"${arg.replaceAll('"', '""')}"`)].join(' ')
       return spawned(spawn(line, { ...options, shell: true }))
     }
     throw new CommandNotFound(`There is no command "${program}".`, { cause: error })

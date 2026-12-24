@@ -79,7 +79,7 @@ const hasFired = ({ handle }: Timer) =>
   handle?._destroyed === true && typeof handle._onTimeout === 'function'
 
 /** Words in a function that show that it ends something. */
-const ENDS = /abort|destroy|reject|cancel|throw|new \w*Error/i
+const ENDS = /abort|destroy|reject|cancel|throw/i
 const MAY_END = /resolve|time(d|r)?[ _-]?out|callback|\bcb\b|done|error|fail|finish|next/i
 
 const ONLY_TELLS = /\b(console|log(ger)?|warn|info|debug)\b/i
@@ -103,9 +103,12 @@ function readTimer({ handle, listener, args }: Timer): Ends {
   if (args.some((value) => value instanceof Error)) return 'yes'
   if (typeof listener === 'function' && OF_UNDICI.test(listener.name)) return 'no'
   const ends = endsCall(listener)
-  // The text often hands the work over: () => this._timeoutError('Timeout of ', 5000)
+  // The text often hands the work over: () => fail(new Error('late')), or
+  // () => this._timeoutError('Timeout of ', 5000)
   const text = String(listener)
-  return ends === 'maybe' && /timeout/i.test(text) && !ONLY_TELLS.test(text) ? 'yes' : ends
+  return ends === 'maybe' && /timeout|new \w*Error/i.test(text) && !ONLY_TELLS.test(text)
+    ? 'yes'
+    : ends
 }
 
 /** What a test runner or the pool of a database does by itself says nothing about a call. */
@@ -133,7 +136,7 @@ interface Running {
   sameTurn: boolean
 }
 
-export interface Verdict {
+interface Verdict {
   /** Times in ms that are proven to end the call. */
   limits: number[]
   /** Times that may end it. Null is something without a known time. */
@@ -153,8 +156,8 @@ export class Guards {
   #isOver = false
 
   /**
-   * `libraries` are the packages that made the call for the app. `signal` is the one given to the call. Undefined means
-   * that it can't be seen from here.
+   * `libraries` are the packages that made the call for the app. `signal` is the one given to
+   * the call. Undefined means that it can't be seen from here.
    */
   constructor(libraries: string[], signal?: AbortSignal | null, previous?: Guards) {
     this.#libraries = libraries

@@ -5,10 +5,9 @@ import type { Frame } from './evidence.ts'
 
 export const isLibrary = (file: string) => /[\\/]node_modules[\\/]/.test(file)
 
-export interface Place {
+interface Place {
   /** The file and line of the app, or null when only a library was seen. */
   place: string | null
-  file: string | null
   /** The package that the app called, or null when it made the call itself. */
   library: string | null
 }
@@ -19,9 +18,8 @@ export function locate(frames: readonly Frame[], folder: string): Place {
   const outermost = frames.at(index < 0 ? -1 : index - 1)
   const library = index === 0 || !outermost ? null : packageOf(outermost.file)
   const own = frames[index]
-  if (!own) return { place: null, file: null, library }
-  const file = shorten(own.file, folder)
-  return { place: `${file}:${own.line}`, file, library }
+  if (!own) return { place: null, library }
+  return { place: `${shorten(own.file, folder)}:${own.line}`, library }
 }
 
 /** The name of the package that a file of `node_modules` belongs to. */

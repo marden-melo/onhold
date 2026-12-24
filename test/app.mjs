@@ -60,6 +60,11 @@ export const calls = {
     await text(fetch(url, { signal: controller.signal }))
     clearTimeout(timer)
   },
+  'fetch-warning-unknown': async (url) => {
+    const timer = setTimeout(() => console.warn(new Error('slow')), 5000)
+    await text(fetch(url))
+    clearTimeout(timer)
+  },
   'fetch-controller-unread-ok': async (url) => {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), 5000)

@@ -8,7 +8,7 @@ interface FormatOptions {
 }
 
 /** Shown the way people say it: 800 ms, 80 s, 5 min. */
-export function formatTime(ms: number): string {
+function formatTime(ms: number): string {
   if (ms < 1000) return `${Math.round(ms)} ms`
   const seconds = Math.round(ms / 100) / 10
   if (seconds < 120) return `${seconds} s`

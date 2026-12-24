@@ -125,7 +125,7 @@ Ele foi testado contra servidores locais com os clientes da tabela acima, com ap
 
 ## O que ele faz com o seu app
 
-Sem `--silence`, nenhuma chamada é alterada, atrasada ou bloqueada. O onhold carrega um arquivo pequeno em cada processo Node.js por meio de `NODE_OPTIONS`. Ele usa os canais de diagnóstico do Node.js e envolve `fetch`, `setTimeout`, `AbortSignal.timeout`, `AbortSignal.any` e o `addEventListener` dos sinais de cancelamento, só para tomar notas. Na máquina das medições acima, cada chamada levou cerca de 0,05 ms a mais, e cada processo cerca de 20 ms a mais para começar.
+Sem `--silence`, nenhuma chamada é alterada, atrasada ou bloqueada. O onhold carrega um arquivo pequeno em cada processo Node.js por meio de `NODE_OPTIONS`. Ele usa os canais de diagnóstico do Node.js e envolve `fetch`, `setTimeout`, `AbortSignal.timeout`, `AbortSignal.any` e o `addEventListener` dos sinais de cancelamento, só para tomar notas. Na máquina das medições acima, cada chamada levou menos de 0,1 ms a mais, e cada processo menos de 20 ms a mais para começar.
 
 Você pode notá-lo em dois lugares: `NODE_OPTIONS` tem uma opção a mais, e a pilha de um erro que vem do `fetch` pode ter uma linha do onhold.
 

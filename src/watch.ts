@@ -16,7 +16,7 @@ import {
   type Silence,
   type Wait,
 } from './evidence.ts'
-import { captureFrames } from './frames.ts'
+import { captureFrames, librariesOf } from './frames.ts'
 import { endsCall, Guards, later, unnoticed, watchGuards } from './guards.ts'
 import { locate } from './places.ts'
 import { silence } from './silence.ts'
@@ -30,6 +30,8 @@ interface Call {
   client: Evidence['client']
   frames: Frame[]
   guards: Guards
+  /** Whether it is the first one from this place to this host. */
+  isNew: boolean
   /** Reads the limits that the client has at this moment. */
   readLimits: () => { answer: Idle; body: Idle }
   limits?: { answer: Idle; body: Idle }
@@ -51,6 +53,7 @@ interface UndiciRequest {
 /** Time for the app to clear its timers after a call is over. */
 const SETTLE_MS = 100
 const SAVE_MS = 250
+const SAVE_NEW_MS = 10
 /** More places than this would be a mistake of ours, and must not fill the memory of the app. */
 const MOST_PLACES = 2000
 const MOST_HOLDS = 100
@@ -59,6 +62,8 @@ const NO_LIMIT: Wait = { limit: null }
 
 const found = new Map<string, Evidence>()
 const open = new Set<Call>()
+/** Where calls were made from, and to which host. */
+const places = new Set<string>()
 const calls = new WeakMap<object, Call>()
 /** Calls that were sent somewhere else, by their next address. */
 const redirects = new Map<string, Call>()
@@ -66,7 +71,7 @@ const redirects = new Map<string, Call>()
 let fetching: { frames: Frame[]; signal: AbortSignal | null | undefined } | undefined
 let silenced: Silence | undefined
 let file = ''
-let isSaving = false
+let nextSave = Infinity
 
 export function watch(): void {
   const { [DIR_VARIABLE]: folder, [SILENCE_VARIABLE]: hosts } = process.env
@@ -109,21 +114,27 @@ function start(
   const previous = redirects.get(address.href)
   redirects.delete(address.href)
   const port = Number(address.port) || (address.protocol === 'https:' ? 443 : 80)
+  const frames = previous?.frames ?? origin?.frames ?? captureFrames()
+  const place = JSON.stringify([address.host, frames])
   const call: Call = {
     host: address.hostname,
     port,
     client: previous?.client ?? (origin ? 'fetch' : client),
-    frames: previous?.frames ?? origin?.frames ?? captureFrames(),
-    guards: previous?.guards.next() ?? new Guards(origin?.signal),
+    frames,
+    guards: previous?.guards.next() ?? new Guards(librariesOf(frames), origin?.signal),
     readLimits,
+    isNew: !places.has(place),
   }
+  if (places.size < MOST_PLACES) places.add(place)
   calls.set(request, call)
   open.add(call)
   if (silenced && isListed(silenced.hosts, call.host, port)) {
     call.hold = { from: Date.now(), to: null }
     save()
     say(`${addressText(call)} will not answer the call from ${placeText(call)}.`)
-  } else saveSoon()
+  } else saveSoon(call)
+  // The limits of a connection are only seen after it is made.
+  if (call.isNew) later(SAVE_MS, () => saveSoon(call))
   return call
 }
 
@@ -162,13 +173,14 @@ function ended(call: Call, error?: unknown): void {
     call.limits = { ...call.readLimits(), body: undefined }
   }
   call.guards.ended(error !== undefined)
+  saveSoon(call)
   later(SETTLE_MS, () => quietly(() => conclude(call)))
 }
 
 function conclude(call: Call): void {
   open.delete(call)
   add(found, evidenceOf(call))
-  saveSoon()
+  saveSoon(call)
 }
 
 const addressText = ({ host, port }: Call) =>
@@ -242,12 +254,18 @@ function save(): void {
   renameSync(`${file}.tmp`, file)
 }
 
-/** The app can be killed at any moment, so what is known is written while it runs. */
-function saveSoon(): void {
-  if (isSaving) return
-  isSaving = true
-  later(SAVE_MS, () => {
-    isSaving = false
+/**
+ * The app can be killed at any moment, so what is known is written while it runs. A test runner
+ * kills its processes as soon as the last test ends, so the first call of each place is urgent.
+ */
+function saveSoon({ isNew }: Call): void {
+  const delay = isNew ? SAVE_NEW_MS : SAVE_MS
+  const time = Date.now() + delay
+  if (time >= nextSave) return
+  nextSave = time
+  later(delay, () => {
+    if (nextSave !== time) return
+    nextSave = Infinity
     quietly(save)
   })
 }
@@ -414,11 +432,14 @@ function socketLimit(request: ClientRequest): Wait {
   const socket = request.socket as Socket | null
   const ms = socket?.timeout ?? (request as { timeout?: number }).timeout
   if (!ms) return NO_LIMIT
-  const listeners = [...request.listeners('timeout'), ...(socket?.listeners('timeout') ?? [])]
-  const answers = listeners.filter((listener) => !isOfNode(listener)).map(endsCall)
+  // The app only sees the request of follow-redirects, which passes the events on.
+  const { _redirectable: outer } = request as { _redirectable?: ClientRequest }
+  const listeners = [request, socket, outer].flatMap((part) => part?.listeners('timeout') ?? [])
+  const answers = listeners.filter((listener) => !isInternal(listener)).map(endsCall)
   if (answers.includes('yes')) return { limit: ms }
   return answers.length ? { limit: null, maybe: ms } : NO_LIMIT
 }
 
-/** The listeners that Node.js puts on every socket. They do not end a request. */
-const isOfNode = (listener: unknown) => /freeSockets|_httpMessage/.test(String(listener))
+/** The listeners that Node.js and follow-redirects always have. They do not end a request. */
+const isInternal = (listener: unknown) =>
+  /freeSockets|_httpMessage|_redirectable/.test(String(listener))

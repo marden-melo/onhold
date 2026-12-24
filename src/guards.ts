@@ -3,7 +3,7 @@
  * says which timer belongs to which call, so it is learned from what the app does with them.
  */
 import { createRequire, syncBuiltinESMExports } from 'node:module'
-import { isInApp } from './frames.ts'
+import { librariesAlone } from './frames.ts'
 
 // The app may replace these later, for example with fake timers.
 const { setTimeout: realSetTimeout, setImmediate: realSetImmediate } = globalThis
@@ -14,8 +14,8 @@ interface Timer {
   ms: number
   listener: unknown
   args: unknown[]
-  /** Whether it was started by the app and not by a library. */
-  isOfApp?: boolean
+  /** The packages that started it, when the app had no part in it. */
+  libraries: string[]
   /** Whether it ends something. Reading the text of a function takes time, so it is done once. */
   ends?: Ends
 }
@@ -41,6 +41,8 @@ interface SignalFacts {
 interface Turn {
   /** Without the ones that were given a signal with a known time. */
   calls: number
+  /** The packages that made the calls. */
+  libraries: string[]
   timers: Timer[]
   signals: AbortSignal[]
 }
@@ -57,7 +59,7 @@ let ignoring = 0
 
 function currentTurn(): Turn {
   if (!turn) {
-    turn = { calls: 0, timers: [], signals: [] }
+    turn = { calls: 0, libraries: [], timers: [], signals: [] }
     realSetImmediate(() => {
       earlier = [...earlier, ...turn!.timers].filter(isRunning).slice(-REMEMBERED_TIMERS)
       turn = undefined
@@ -100,6 +102,10 @@ function readTimer({ handle, listener, args }: Timer): Ends {
   return ends === 'maybe' && /timeout/i.test(text) && !ONLY_TELLS.test(text) ? 'yes' : ends
 }
 
+/** The timers of a test runner or of the pool of a database say nothing about a call. */
+const mayLimit = ({ libraries }: Timer, callers: string[]) =>
+  !libraries.length || libraries.some((name) => callers.includes(name))
+
 const timerEnds = (timer: Timer): Ends => (timer.ends ??= readTimer(timer))
 
 function limitOf(signal: AbortSignal): { ms: number | null; certain: boolean } {
@@ -130,6 +136,7 @@ export interface Verdict {
 
 /** Follows what may end one call, from its start to its end. */
 export class Guards {
+  readonly #libraries: string[]
   readonly #turn: Turn
   readonly #own: AbortSignal | null | undefined
   /** What was running when the answer came, or undefined if it did not come yet. */
@@ -139,16 +146,21 @@ export class Guards {
   #appHasSeenAnswer = false
   #isOver = false
 
-  /** `signal` is the one given to the call. Undefined means that it can't be seen from here. */
-  constructor(signal?: AbortSignal | null, previous?: Guards) {
+  /**
+   * `libraries` are the packages that made the call for the app. `signal` is the one given to the call. Undefined means
+   * that it can't be seen from here.
+   */
+  constructor(libraries: string[], signal?: AbortSignal | null, previous?: Guards) {
+    this.#libraries = libraries
     this.#turn = previous ? previous.#turn : currentTurn()
     this.#own = signal
+    this.#turn.libraries.push(...libraries)
     if (!previous && !(signal && limitOf(signal).certain)) this.#turn.calls++
   }
 
   /** For the call that follows a redirect, which has the limits of the first one. */
   next(): Guards {
-    return new Guards(this.#own, this)
+    return new Guards(this.#libraries, this.#own, this)
   }
 
   /** The service started to answer, or the call failed before that. */
@@ -180,10 +192,7 @@ export class Guards {
     )
     const isOurs = this.#allHaveOne()
     for (const found of running) {
-      const { timer, sameTurn } = found
-      // It goes on after the call, so it is there for something else, such as the pool of a
-      // database. In the app itself, it may also be a limit that nobody clears.
-      if (this.#isOver && !sameTurn && !timer.isOfApp && isRunning(timer)) continue
+      const { timer } = found
       const isGuard = guards.includes(found)
       // It was cleared when the answer started, so it does not limit the rest.
       if (phase === 'body' && this.#atEnd && timer.handle && !this.#atEnd.has(timer)) continue
@@ -202,8 +211,10 @@ export class Guards {
    * If not, one of the calls has no limit, and it may be this one.
    */
   #allHaveOne(): boolean {
-    const { calls, timers, signals: seen } = this.#turn
-    const enders = timers.filter((timer) => timerEnds(timer) === 'yes')
+    const { calls, libraries, timers, signals: seen } = this.#turn
+    const enders = timers.filter(
+      (timer) => mayLimit(timer, libraries) && timerEnds(timer) === 'yes',
+    )
     const known = seen.filter((signal) => limitOf(signal).ms !== null)
     return enders.length + known.length >= calls
   }
@@ -214,6 +225,7 @@ export class Guards {
     const look = (timers: Timer[], sameTurn: boolean) => {
       for (const timer of timers) {
         if (timer.handle && !isRunning(timer) && !(hasFailed && hasFired(timer))) continue
+        if (!mayLimit(timer, this.#libraries)) continue
         const ends = timerEnds(timer)
         // The timer of another turn is only worth a doubt when its text says that it ends something.
         if (ends === 'yes' || (ends === 'maybe' && sameTurn)) found.push({ timer, ends, sameTurn })
@@ -281,7 +293,7 @@ export function watchGuards(): void {
   const seeTimer = (handle: Handle, [listener, delay, ...args]: unknown[]) => {
     const ms = Number(delay)
     if (ignoring || !(ms >= SHORTEST_MS)) return
-    currentTurn().timers.push({ handle, ms, listener, args, isOfApp: isInApp() })
+    currentTurn().timers.push({ handle, ms, listener, args, libraries: librariesAlone() })
   }
   observe(globalThis, 'setTimeout', seeTimer)
   const load = createRequire(import.meta.url)
@@ -290,7 +302,13 @@ export function watchGuards(): void {
   observe(load('node:timers/promises') as object, 'setTimeout', (_, [delay]: unknown[]) => {
     const ms = Number(delay)
     if (ms < SHORTEST_MS) return
-    currentTurn().timers.push({ handle: undefined, ms, listener: undefined, args: [] })
+    currentTurn().timers.push({
+      handle: undefined,
+      ms,
+      listener: undefined,
+      args: [],
+      libraries: [],
+    })
   })
   syncBuiltinESMExports()
 

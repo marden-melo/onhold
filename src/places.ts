@@ -24,7 +24,8 @@ export function locate(frames: readonly Frame[], folder: string): Place {
   return { place: `${file}:${own.line}`, file, library }
 }
 
-function packageOf(file: string): string | null {
+/** The name of the package that a file of `node_modules` belongs to. */
+export function packageOf(file: string): string | null {
   const [, name] = /.*[\\/]node_modules[\\/]((?:@[^\\/]+[\\/])?[^\\/]+)/.exec(file) ?? []
   return name?.replaceAll('\\', '/') ?? null
 }

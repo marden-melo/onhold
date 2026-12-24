@@ -68,7 +68,7 @@ function detail({ status, phase, limit, maybe, client }: Finding): string {
       maybe == null
         ? client === 'http' || limit !== null
           ? 'an abort signal may end it'
-          : 'it failed before its limits could be seen'
+          : 'it ended before its limits could be seen'
         : `a limit of ${formatTime(maybe)} may end it`
     return limit === null ? cause : `${time}, but ${cause}`
   }

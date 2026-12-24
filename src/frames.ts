@@ -1,12 +1,10 @@
 import { findSourceMap } from 'node:module'
 import { fileURLToPath } from 'node:url'
 import type { Frame } from './evidence.ts'
-import { isLibrary, original } from './places.ts'
+import { isLibrary, original, packageOf } from './places.ts'
 
 /** Enough to cross the layers of a library and of the framework around the app. */
 const DEPTH = 60
-/** Enough to leave our own functions. */
-const NEAR = 8
 /** Bundled code only shows where a library ends after its source map is read. */
 const EXTRA_FRAMES = 5
 
@@ -17,20 +15,36 @@ const isOwn = (file: string) => ownFiles.some((folder) => file.startsWith(folder
 /** Reading a source map is slow, and the same places come again and again. */
 const known = new Map<string, Frame>()
 
-/** Whether the app itself is running now, and not a library. */
-export function isInApp(): boolean {
-  const [site] = captureSites(NEAR).filter((site) => {
+/**
+ * The packages that are running now, when the app is not among what called them. It is so for
+ * the timers of a test runner, and for what a library does later by itself.
+ */
+export function librariesAlone(): string[] {
+  const files: string[] = []
+  for (const site of captureSites()) {
     const file = site.getFileName()
-    return file && !file.startsWith('node:') && !isOwn(file)
-  })
-  return site !== undefined && !isLibrary(site.getFileName()!)
+    if (!file || file.startsWith('node:') || isOwn(file)) continue
+    if (!isLibrary(file)) return []
+    files.push(file)
+  }
+  return packagesOf(files)
 }
+
+/** The packages between a call and the app. */
+export function librariesOf(frames: readonly Frame[]): string[] {
+  const index = frames.findIndex(({ file }) => !isLibrary(file))
+  return packagesOf(frames.slice(0, index < 0 ? undefined : index).map(({ file }) => file))
+}
+
+const packagesOf = (files: string[]) => [
+  ...new Set(files.map(packageOf).filter((name) => name !== null)),
+]
 
 /** Where the app is now, from the innermost call outwards. Never fails and changes nothing. */
 export function captureFrames(): Frame[] {
   const frames: Frame[] = []
   let extra = -1
-  for (const site of captureSites(DEPTH)) {
+  for (const site of captureSites()) {
     const file = site.getFileName() ?? site.getScriptNameOrSourceURL()
     const line = site.getLineNumber()
     if (!file || !line || file.startsWith('node:')) continue
@@ -53,12 +67,12 @@ function inSource(frame: Frame): Frame {
   return result
 }
 
-function captureSites(depth: number): NodeJS.CallSite[] {
+function captureSites(): NodeJS.CallSite[] {
   // The app, or a library that reads source maps, may have its own way of preparing a stack.
   const { stackTraceLimit } = Error
   const prepare = Object.getOwnPropertyDescriptor(Error, 'prepareStackTrace')
   try {
-    Error.stackTraceLimit = depth
+    Error.stackTraceLimit = DEPTH
     Error.prepareStackTrace = (_, sites) => sites
     const { stack } = new Error() as { stack?: unknown }
     return Array.isArray(stack) ? (stack as NodeJS.CallSite[]) : []

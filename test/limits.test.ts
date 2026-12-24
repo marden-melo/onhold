@@ -38,20 +38,32 @@ describe('says how long each call can wait', { concurrency: 3 }, () => {
   })
 })
 
-it('does not take the idle timer of a library for a limit', async () => {
-  const place = join(folder, 'node_modules', 'some-pool')
+it('does not take the timers of other libraries for a limit', async () => {
+  const place = join(folder, 'node_modules', 'some-runner')
   mkdirSync(place, { recursive: true })
   writeFileSync(join(place, 'package.json'), '{"exports": "./index.mjs"}')
   writeFileSync(
     join(place, 'index.mjs'),
-    'export const release = () => void setTimeout(() => destroyIdle(), 60_000).unref()',
+    `const tests = []
+    export const test = (run) => tests.push(run)
+    // As the pool of a database does with a connection that nobody uses.
+    setTimeout(() => destroyIdle(), 6000)
+    setTimeout(async () => {
+      for (const run of tests) {
+        let timer
+        const late = new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error('late')), 5000)
+        })
+        await Promise.race([run(), late]).finally(() => clearTimeout(timer))
+      }
+      // Leaves no time for more, as a test runner does.
+      setTimeout(() => process.kill(process.pid, 'SIGKILL'), 50)
+    }, 20)`,
   )
   const file = writeFile(
-    'pool.mjs',
-    `import { release } from 'some-pool'
-    release()
-    await new Promise((resolve) => setTimeout(resolve, 20))
-    await (await fetch('http://service.test:' + process.env.PORT)).text()`,
+    'some.test.mjs',
+    `import { test } from 'some-runner'
+    test(async () => (await fetch('http://service.test:' + process.env.PORT)).text())`,
   )
   const { report } = await reportOf([file])
   assert.equal(report.findings[0]!.status, 'long')

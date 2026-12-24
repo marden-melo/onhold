@@ -34,6 +34,9 @@ export function formatReport(report: Report, { color = false }: FormatOptions = 
   const lines = [
     `${paint.bold('onhold')}  Node.js ${node}, ${plural(calls, 'call')} to ${plural(hosts, 'service')}`,
   ]
+  if (!calls) {
+    lines.push('', 'onhold only sees the calls that happen, so use the app while it runs.')
+  }
   const titles: Record<Status, string> = {
     forever: paint.red('Can wait forever'),
     long: paint.yellow(`Can wait longer than ${formatTime(max)}`),

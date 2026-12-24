@@ -42,7 +42,9 @@ describe('the command line', { concurrency: 3 }, () => {
 
   it('keeps the exit code of the command', async () => {
     assert.equal((await onhold([], ['-e', 'process.exit(5)'])).code, 5)
-    assert.equal((await onhold([], ['-e', '0'])).code, 0)
+    const { stderr, code: exit } = await onhold([], ['-e', '0'])
+    assert.match(stderr, /0 calls .*\n\nonhold only sees the calls that happen/)
+    assert.equal(exit, 0)
   })
 
   it('fails only for what is new when there is a baseline', async () => {

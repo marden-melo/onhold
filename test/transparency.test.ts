@@ -30,18 +30,19 @@ describe('the app does not notice', { concurrency: 3 }, () => {
   it('in timers and signals', () =>
     assertSame(`
       const order = []
-      const timer = setTimeout((...args) => order.push(args), 15, 'a', 'b')
+      const late = []
+      const timer = setTimeout((...args) => late.push(args), 15, 'a', 'b')
       console.log(timer.constructor.name, timer.hasRef(), timer.unref().hasRef(), timer.ref().hasRef())
       setImmediate(() => order.push('immediate'))
       process.nextTick(() => order.push('tick'))
       queueMicrotask(() => order.push('microtask'))
       const signal = AbortSignal.any([AbortSignal.timeout(30)])
-      const listener = { handleEvent(event) { order.push(event.type, this === listener) } }
+      const listener = { handleEvent(event) { late.push(event.type, this === listener) } }
       signal.addEventListener('abort', listener)
-      signal.addEventListener('abort', () => order.push(signal.reason.name), { once: true })
+      signal.addEventListener('abort', () => late.push(signal.reason.name), { once: true })
       try { setTimeout('text') } catch (error) { console.log(error.code) }
       try { AbortSignal.timeout(-1) } catch (error) { console.log(error.code) }
-      setTimeout(() => console.log(order), 80)
+      setTimeout(() => console.log(order, late), 80)
     `))
 
   it('in calls that work and calls that fail', () =>

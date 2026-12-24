@@ -73,7 +73,7 @@ async function main(args: string[]): Promise<number> {
     )
   }
 
-  const { ending, report, endedAt, failure } = await watch(
+  const { ending, report, called, endedAt, failure } = await watch(
     command,
     hosts,
     max,
@@ -91,7 +91,8 @@ async function main(args: string[]): Promise<number> {
 
   if (hosts.length) {
     if (!report.findings.length) {
-      say(`the app did not call ${hosts.join(' or ')}, so nothing was put on hold.`)
+      const others = called.length ? ` It called ${called.join(', ')}.` : ''
+      say(`the app did not call ${hosts.join(' or ')}, so nothing was put on hold.${others}`)
       return code || 2
     }
     if (!options.json) console.error(`\n${formatHolds(report, { color, endedAt })}`)
@@ -126,6 +127,8 @@ interface Watched {
   endedAt: number
   /** Undefined when no process could be watched. */
   report: Report | undefined
+  /** Every host that the app called. */
+  called: string[]
   failure: string | undefined
 }
 
@@ -150,7 +153,8 @@ async function watch(
     const folder = process.cwd()
     const options = { max, folder, silenced: hosts, inSource: sourceReader() }
     const report = notes.length ? createReport(notes, options) : undefined
-    return { ending, endedAt, report, failure: notebook.failure() }
+    const called = [...new Set(notes.flatMap(({ evidence }) => evidence.map(({ host }) => host)))]
+    return { ending, endedAt, report, called, failure: notebook.failure() }
   } finally {
     silent?.stop()
     notebook.remove()

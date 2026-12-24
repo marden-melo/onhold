@@ -89,8 +89,8 @@ describe('--silence', { concurrency: 3 }, () => {
   })
 
   it('exits with 2 when the app never calls the host', async () => {
-    const { stderr, code: exit } = await onhold(['--silence', 'api.test'], code('0'))
-    assert.match(stderr, /did not call api\.test/)
+    const { stderr, code: exit } = await onhold(['--silence', 'api.test'], [app, 'fetch-long'])
+    assert.match(stderr, /did not call api\.test, .* It called fetch-long\.test:\d+\.\n/)
     assert.equal(exit, 2)
   })
 

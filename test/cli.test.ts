@@ -173,9 +173,11 @@ describe('the command line', { concurrency: 3 }, () => {
   })
 
   it('runs the scripts of package.json', async () => {
-    writeFile('package.json', JSON.stringify({ scripts: { hello: 'node -p 6*7' } }))
-    const args = [cli, '--', 'npm', 'run', '--silent', 'hello']
-    const { stdout } = await execute(args, { cwd: folder })
+    // Its own folder, because the other tests write a package.json too.
+    const cwd = join(folder, 'scripts')
+    mkdirSync(cwd)
+    writeFileSync(join(cwd, 'package.json'), '{"scripts":{"hello":"node -p 6*7"}}')
+    const { stdout } = await execute([cli, '--', 'npm', 'run', '--silent', 'hello'], { cwd })
     assert.equal(stdout.trim(), '42')
   })
 

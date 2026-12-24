@@ -54,6 +54,12 @@ export const calls = {
   'fetch-redirect-ok': (url) =>
     text(fetch(`${url}redirect`, { signal: AbortSignal.timeout(5000) })),
   'fetch-controller-ok': (url) => withController(url),
+  'fetch-bound-ok': async (url) => {
+    const controller = new AbortController()
+    const timer = setTimeout(controller.abort.bind(controller), 5000)
+    await text(fetch(url, { signal: controller.signal }))
+    clearTimeout(timer)
+  },
   'fetch-controller-unread-ok': async (url) => {
     const controller = new AbortController()
     const timer = setTimeout(() => controller.abort(), 5000)
@@ -90,6 +96,18 @@ export const calls = {
   'http-timeout-log-unknown': raw({ timeout: 5000 }, (request) =>
     request.on('timeout', () => console.log('slow')),
   ),
+  // A WebSocket has a limit to open, and none after that.
+  'http-upgrade-ok': (url) =>
+    new Promise((resolve, reject) => {
+      const headers = { connection: 'Upgrade', upgrade: 'echo' }
+      const request = http.get(url, { headers, timeout: 5000 })
+      const giveUp = () => request.destroy()
+      request.on('timeout', giveUp).on('error', reject)
+      request.on('upgrade', (_, socket) => {
+        request.off('timeout', giveUp)
+        socket.setTimeout(0).resume().on('close', resolve)
+      })
+    }),
   'http-signal-ok': raw({ signal: AbortSignal.timeout(5000) }),
 
   'axios-forever': (url) => axios.get(url),

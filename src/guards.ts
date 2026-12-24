@@ -3,6 +3,7 @@
  * says which timer belongs to which call, so it is learned from what the app does with them.
  */
 import { createRequire, syncBuiltinESMExports } from 'node:module'
+import { isInApp } from './frames.ts'
 
 // The app may replace these later, for example with fake timers.
 const { setTimeout: realSetTimeout, setImmediate: realSetImmediate } = globalThis
@@ -13,6 +14,8 @@ interface Timer {
   ms: number
   listener: unknown
   args: unknown[]
+  /** Whether it was started by the app and not by a library. */
+  isOfApp?: boolean
   /** Whether it ends something. Reading the text of a function takes time, so it is done once. */
   ends?: Ends
 }
@@ -68,7 +71,7 @@ const hasFired = ({ handle }: Timer) =>
   handle?._destroyed === true && typeof handle._onTimeout === 'function'
 
 /** Words in a function that show that it ends something. */
-const ENDS = /abort|destroy|reject|cancel|throw/i
+const ENDS = /abort|destroy|reject|cancel|throw|new \w*Error/i
 const MAY_END = /resolve|time(d|r)?[ _-]?out|callback|\bcb\b|done|error|fail|finish|next/i
 
 const ONLY_TELLS = /\b(console|log(ger)?|warn|info|debug)\b/i
@@ -79,8 +82,10 @@ const OF_UNDICI = /^on(Tick|ParserTimeout|NoStreamsTimeout|Http2.*Timeout)$/
 /** Whether a function ends a call, as far as its text tells. */
 export function endsCall(listener: unknown): Ends {
   const text = String(listener)
-  if (ENDS.test(text)) return 'yes'
-  // Bound and native functions, such as the `resolve` of a promise, do not show their text.
+  // The name tells what a bound function is, as in `controller.abort.bind(controller)`.
+  const name = typeof listener === 'function' ? listener.name : ''
+  if (ENDS.test(text) || ENDS.test(name)) return 'yes'
+  // Other bound and native functions, such as the `resolve` of a promise, show nothing.
   return MAY_END.test(text) || text.includes('[native code]') ? 'maybe' : 'no'
 }
 
@@ -175,7 +180,10 @@ export class Guards {
     )
     const isOurs = this.#allHaveOne()
     for (const found of running) {
-      const { timer } = found
+      const { timer, sameTurn } = found
+      // It goes on after the call, so it is there for something else, such as the pool of a
+      // database. In the app itself, it may also be a limit that nobody clears.
+      if (this.#isOver && !sameTurn && !timer.isOfApp && isRunning(timer)) continue
       const isGuard = guards.includes(found)
       // It was cleared when the answer started, so it does not limit the rest.
       if (phase === 'body' && this.#atEnd && timer.handle && !this.#atEnd.has(timer)) continue
@@ -272,7 +280,8 @@ function observe<Args extends unknown[], Result>(
 export function watchGuards(): void {
   const seeTimer = (handle: Handle, [listener, delay, ...args]: unknown[]) => {
     const ms = Number(delay)
-    if (!ignoring && ms >= SHORTEST_MS) currentTurn().timers.push({ handle, ms, listener, args })
+    if (ignoring || !(ms >= SHORTEST_MS)) return
+    currentTurn().timers.push({ handle, ms, listener, args, isOfApp: isInApp() })
   }
   observe(globalThis, 'setTimeout', seeTimer)
   const load = createRequire(import.meta.url)

@@ -40,6 +40,10 @@ const server = createServer((request, response) => {
     setTimeout(() => response.end(), 300)
   } else if (!request.url!.includes('never')) setTimeout(() => response.end('hello'), 30)
 })
+server.on('upgrade', (_, socket) => {
+  socket.write('HTTP/1.1 101 Switching Protocols\r\nConnection: Upgrade\r\nUpgrade: echo\r\n\r\n')
+  setTimeout(() => socket.end(), 300)
+})
 server.listen(0, '127.0.0.1')
 await once(server, 'listening')
 server.unref()

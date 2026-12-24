@@ -40,6 +40,14 @@ describe('the command line', { concurrency: 3 }, () => {
     assert.equal(exit, 0)
   })
 
+  it('has no doubt when all that may end a call is too late', async () => {
+    const args = [app, 'http-timeout-log-unknown']
+    const { report, code: exit } = await reportOf(args, ['--max', '1s'])
+    assert.equal(report.findings[0]!.status, 'long')
+    assert.equal(exit, 1)
+    assert.equal((await reportOf(args)).report.findings[0]!.status, 'unknown')
+  })
+
   it('keeps the exit code of the command', async () => {
     assert.equal((await onhold([], ['-e', 'process.exit(5)'])).code, 5)
     const { stderr, code: exit } = await onhold([], ['-e', '0'])

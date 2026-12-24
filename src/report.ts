@@ -101,8 +101,9 @@ function judge({ answer, body }: Evidence, max: number): Judged {
 
 function statusOf({ limit, maybe }: Wait, max: number): Status {
   if (limit !== null && limit <= max) return 'ok'
-  if (maybe !== undefined) return 'unknown'
-  return limit === null ? 'forever' : 'long'
+  if (maybe === undefined) return limit === null ? 'forever' : 'long'
+  // If what may end it is too late as well, there is no doubt that the wait can be too long.
+  return maybe !== null && maybe > max ? 'long' : 'unknown'
 }
 
 function join(a: Finding, b: Finding): Finding {

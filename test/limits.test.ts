@@ -1,9 +1,11 @@
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { createServer, type AddressInfo } from 'node:net'
+import { join } from 'node:path'
 import { describe, it } from 'node:test'
 import { calls } from './app.mjs'
-import { app, code, nameOf, reportOf } from './helpers.ts'
+import { app, code, folder, nameOf, reportOf, writeFile } from './helpers.ts'
 
 const DEFAULT_OF_FETCH = 300_000
 
@@ -34,6 +36,25 @@ describe('says how long each call can wait', { concurrency: 3 }, () => {
       'got-half-forever': 'body',
     })
   })
+})
+
+it('does not take the idle timer of a library for a limit', async () => {
+  const place = join(folder, 'node_modules', 'some-pool')
+  mkdirSync(place, { recursive: true })
+  writeFileSync(join(place, 'package.json'), '{"exports": "./index.mjs"}')
+  writeFileSync(
+    join(place, 'index.mjs'),
+    'export const release = () => void setTimeout(() => destroyIdle(), 60_000).unref()',
+  )
+  const file = writeFile(
+    'pool.mjs',
+    `import { release } from 'some-pool'
+    release()
+    await new Promise((resolve) => setTimeout(resolve, 20))
+    await (await fetch('http://service.test:' + process.env.PORT)).text()`,
+  )
+  const { report } = await reportOf([file])
+  assert.equal(report.findings[0]!.status, 'long')
 })
 
 describe('does not mix calls that start in the same instant', { concurrency: 3 }, () => {

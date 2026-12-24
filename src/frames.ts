@@ -5,24 +5,36 @@ import { isLibrary, original } from './places.ts'
 
 /** Enough to cross the layers of a library and of the framework around the app. */
 const DEPTH = 60
+/** Enough to leave our own functions. */
+const NEAR = 8
 /** Bundled code only shows where a library ends after its source map is read. */
 const EXTRA_FRAMES = 5
 
 const own = new URL('.', import.meta.url)
 const ownFiles = [own.href, fileURLToPath(own)]
+const isOwn = (file: string) => ownFiles.some((folder) => file.startsWith(folder))
 
 /** Reading a source map is slow, and the same places come again and again. */
 const known = new Map<string, Frame>()
+
+/** Whether the app itself is running now, and not a library. */
+export function isInApp(): boolean {
+  const [site] = captureSites(NEAR).filter((site) => {
+    const file = site.getFileName()
+    return file && !file.startsWith('node:') && !isOwn(file)
+  })
+  return site !== undefined && !isLibrary(site.getFileName()!)
+}
 
 /** Where the app is now, from the innermost call outwards. Never fails and changes nothing. */
 export function captureFrames(): Frame[] {
   const frames: Frame[] = []
   let extra = -1
-  for (const site of captureSites()) {
+  for (const site of captureSites(DEPTH)) {
     const file = site.getFileName() ?? site.getScriptNameOrSourceURL()
     const line = site.getLineNumber()
     if (!file || !line || file.startsWith('node:')) continue
-    if (ownFiles.some((folder) => file.startsWith(folder))) continue
+    if (isOwn(file)) continue
     const frame = inSource({ file, line, column: site.getColumnNumber() ?? 1 })
     frames.push(frame)
     if (extra >= 0 || !isLibrary(frame.file)) extra++
@@ -41,12 +53,12 @@ function inSource(frame: Frame): Frame {
   return result
 }
 
-function captureSites(): NodeJS.CallSite[] {
+function captureSites(depth: number): NodeJS.CallSite[] {
   // The app, or a library that reads source maps, may have its own way of preparing a stack.
   const { stackTraceLimit } = Error
   const prepare = Object.getOwnPropertyDescriptor(Error, 'prepareStackTrace')
   try {
-    Error.stackTraceLimit = DEPTH
+    Error.stackTraceLimit = depth
     Error.prepareStackTrace = (_, sites) => sites
     const { stack } = new Error() as { stack?: unknown }
     return Array.isArray(stack) ? (stack as NodeJS.CallSite[]) : []

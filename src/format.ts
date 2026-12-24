@@ -72,6 +72,7 @@ function detail({ status, phase, limit, maybe, client }: Finding): string {
         : `a limit of ${formatTime(maybe)} may end it`
     return limit === null ? cause : `${time}, but ${cause}`
   }
+  if (limit === null && maybe) return `${formatTime(maybe)} or more`
   if (phase === 'answer') return time
   return limit === null ? 'if the answer stops halfway' : `${time} if the answer stops halfway`
 }

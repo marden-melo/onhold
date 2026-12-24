@@ -138,6 +138,12 @@ function answered(call: Call, status: number, type: string, next: URL | undefine
   }
 }
 
+function opened(call: Call): void {
+  call.guards.answered(false)
+  call.limits = { ...call.readLimits(), body: undefined }
+  ended(call)
+}
+
 function ended(call: Call, error?: unknown): void {
   if (call.isOver) return
   call.isOver = true
@@ -361,6 +367,12 @@ function watchHttp(): void {
       return { answer: wait, body: wait }
     })
     request.once('close', () => quietly(() => ended(call)))
+    // A WebSocket was opened, and it is not a call any more. Node.js closes the connection when
+    // nobody listens to this event, so we only do it when the app does.
+    request.once('newListener', function see(name: string) {
+      if (name !== 'upgrade') return void request.once('newListener', see)
+      request.once('upgrade', () => quietly(() => opened(call)))
+    })
   })
   listen<{ request: ClientRequest; response: IncomingMessage }>(
     'http.client.response.finish',

@@ -1,0 +1,105 @@
+import assert from 'node:assert/strict'
+import { once } from 'node:events'
+import { createServer, type AddressInfo } from 'node:net'
+import { describe, it } from 'node:test'
+import { calls } from './app.mjs'
+import { app, code, nameOf, reportOf } from './helpers.ts'
+
+const DEFAULT_OF_FETCH = 300_000
+
+describe('says how long each call can wait', { concurrency: 3 }, () => {
+  for (const client of ['fetch', 'undici', 'http', 'axios', 'got']) {
+    it(client, async () => {
+      const names = Object.keys(calls).filter((name) => name.startsWith(`${client}-`))
+      const { report, stderr } = await reportOf([app, ...names])
+      const found = Object.fromEntries(
+        report.findings.map((finding) => [nameOf(finding), [finding.status, finding.limit]]),
+      )
+      const expected = names.map((name) => {
+        const status = /[a-z]+$/.exec(name)![0]
+        const { limit } = report.findings.find((finding) => nameOf(finding) === name) ?? {}
+        const time = { ok: 5000, long: DEFAULT_OF_FETCH, forever: null, unknown: limit }[status]
+        return [name, [status, time]]
+      })
+      assert.deepEqual(found, Object.fromEntries(expected), stderr)
+    })
+  }
+
+  it('tells the wait for the answer from the wait for the rest of it', async () => {
+    const { report } = await reportOf([app, 'fetch-half-long', 'fetch-long', 'got-half-forever'])
+    const phases = report.findings.map((finding) => [nameOf(finding), finding.phase])
+    assert.deepEqual(Object.fromEntries(phases), {
+      'fetch-half-long': 'body',
+      'fetch-long': 'answer',
+      'got-half-forever': 'body',
+    })
+  })
+})
+
+describe('does not mix calls that start in the same instant', { concurrency: 3 }, () => {
+  const together = async (...names: string[]) => {
+    const { report } = await reportOf([app, names.join('+')])
+    const found = report.findings.map((finding) => [nameOf(finding), finding.status])
+    return Object.fromEntries(found) as Record<string, string>
+  }
+
+  it('never lends the timer of a call to another one', async () => {
+    const found = await together('fetch-controller-ok', 'http-forever')
+    assert.notEqual(found['http-forever'], 'ok')
+    const others = await together('axios-ok', 'http-forever')
+    assert.notEqual(others['http-forever'], 'ok')
+    assert.equal(others['axios-ok'], 'ok')
+  })
+
+  it('never lends the signal of a call to another one', async () => {
+    const found = await together('fetch-signal-ok', 'axios-forever')
+    assert.deepEqual(found, { 'fetch-signal-ok': 'ok', 'axios-forever': 'forever' })
+    assert.notEqual((await together('axios-signal-ok', 'http-forever'))['http-forever'], 'ok')
+  })
+
+  it('accepts calls that have a limit each', async () => {
+    const pairs = [
+      ['axios-signal-ok', 'http-signal-ok'],
+      ['fetch-controller-ok', 'got-ok'],
+    ]
+    for (const pair of pairs) {
+      assert.deepEqual(Object.values(await together(...pair)), ['ok', 'ok'], String(pair))
+    }
+  })
+})
+
+describe('does not accuse without proof', { concurrency: 3 }, () => {
+  it('says nothing about the rest of a stream of events', async () => {
+    const { report } = await reportOf(
+      code(`await (await fetch('http://events.test:' + process.env.PORT + '/events')).text()`),
+      ['--max', '10m'],
+    )
+    assert.deepEqual(
+      report.findings.map(({ status, phase }) => [status, phase]),
+      [['ok', 'answer']],
+    )
+  })
+
+  it('says unknown when the service could not be reached', async () => {
+    const server = createServer().listen(0)
+    await once(server, 'listening')
+    const { port: closed } = server.address() as AddressInfo
+    server.close()
+    const { report } = await reportOf(
+      code(`await fetch('http://closed.test:${closed}/').catch(() => {})`),
+    )
+    assert.deepEqual(
+      report.findings.map(({ status }) => status),
+      ['unknown'],
+    )
+  })
+
+  it('leaves out the calls to this computer', async () => {
+    const { report, code: exit } = await reportOf(
+      code(`await (await fetch('http://127.0.0.1:' + process.env.PORT)).text()`),
+    )
+    assert.deepEqual(report.findings, [])
+    assert.equal(report.local[0]!.calls, 1)
+    assert.equal(exit, 0)
+  })
+})

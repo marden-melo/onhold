@@ -1,0 +1,58 @@
+{
+  "name": "onhold",
+  "version": "0.1.0",
+  "description": "Run your Node.js app and see which outside service could freeze it by not answering.",
+  "keywords": [
+    "timeout",
+    "fetch",
+    "axios",
+    "http",
+    "hang",
+    "resilience",
+    "developer-tools",
+    "cli"
+  ],
+  "homepage": "https://github.com/marden-melo/onhold#readme",
+  "bugs": "https://github.com/marden-melo/onhold/issues",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/marden-melo/onhold.git"
+  },
+  "license": "MIT",
+  "author": "Marden Melo (https://github.com/marden-melo)",
+  "funding": [
+    "https://github.com/sponsors/marden-melo",
+    "https://link.mercadopago.com.br/hangup"
+  ],
+  "type": "module",
+  "bin": {
+    "onhold": "dist/cli.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "packageManager": "pnpm@12.30.1",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc",
+    "lint": "eslint . && prettier --check .",
+    "format": "prettier --write .",
+    "test": "node --test --test-timeout=60000 \"test/*.test.ts\"",
+    "check": "pnpm run typecheck && pnpm run lint && pnpm run test",
+    "prepack": "pnpm run build"
+  },
+  "devDependencies": {
+    "@eslint/js": "^10.0.1",
+    "@types/node": "^22.20.8",
+    "axios": "^1.23.0",
+    "eslint": "^10.17.0",
+    "got": "^16.3.2",
+    "prettier": "^3.10.3",
+    "typescript": "^6.0.3",
+    "typescript-eslint": "^8.77.0",
+    "undici": "^8.14.1"
+  }
+}

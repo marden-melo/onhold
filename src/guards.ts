@@ -272,7 +272,14 @@ function observe<Args extends unknown[], Result>(
   if (typeof property?.value !== 'function') return
   const value = new Proxy(property.value as (...args: Args) => Result, {
     apply(target, self, args) {
-      const result = Reflect.apply(target, self, args) as Result
+      // Node.js may use one of these functions to make another.
+      takeNotes(false)
+      let result: Result
+      try {
+        result = Reflect.apply(target, self, args) as Result
+      } finally {
+        takeNotes(true)
+      }
       try {
         see(result, args as Args)
       } catch {

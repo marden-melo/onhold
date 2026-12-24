@@ -1,13 +1,17 @@
 /** Runs inside the app when `--silence` is used. Sends some hosts to a server that never answers. */
-import http from 'node:http'
 import { syncBuiltinESMExports } from 'node:module'
-import net, { type NetConnectOpts } from 'node:net'
-import tls, { type ConnectionOptions } from 'node:tls'
+import type { NetConnectOpts } from 'node:net'
+import type { ConnectionOptions } from 'node:tls'
 import { isListed, type Silence } from './evidence.ts'
 
 type Connect = (...args: unknown[]) => unknown
 
 export function silence({ hosts, httpPort, tlsPort, ca }: Silence): void {
+  // Loaded only here, because they make the start of every process of the app slower.
+  const net = process.getBuiltinModule('node:net')
+  const tls = process.getBuiltinModule('node:tls')
+  const http = process.getBuiltinModule('node:http')
+
   const elsewhere = (options: NetConnectOpts | ConnectionOptions, port: number) => ({
     ...options,
     host: '127.0.0.1',

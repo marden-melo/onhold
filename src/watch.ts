@@ -18,7 +18,7 @@ import {
   type Wait,
 } from './evidence.ts'
 import { captureFrames, librariesOf } from './frames.ts'
-import { endsCall, Guards, later, unnoticed, watchGuards } from './guards.ts'
+import { endsCall, Guards, later, takeNotes, watchGuards } from './guards.ts'
 import { locate } from './places.ts'
 import { silence } from './silence.ts'
 
@@ -287,10 +287,15 @@ function watchFetch(holder: { fetch: typeof fetch }): void {
     apply(target, self, args: Parameters<typeof fetch>) {
       const outer = fetching
       fetching = outerFetching.getStore() ?? describe(args)
-      const work = () => Reflect.apply(target, self, args) as ReturnType<typeof fetch>
+      takeNotes(false)
       try {
-        return unnoticed(isOfNext ? () => outerFetching.run(fetching!, work) : work)
+        // Called from here, so that the stack of an error has only one line of ours.
+        if (!isOfNext) return Reflect.apply(target, self, args) as ReturnType<typeof fetch>
+        return outerFetching.run(fetching, () => Reflect.apply(target, self, args)) as ReturnType<
+          typeof fetch
+        >
       } finally {
+        takeNotes(true)
         fetching = outer
         quietly(watchNext)
       }

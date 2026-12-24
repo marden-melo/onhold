@@ -250,14 +250,9 @@ export class Guards {
   }
 }
 
-/** Runs `work` without taking note of the timers and signals that it uses inside. */
-export function unnoticed<T>(work: () => T): T {
-  ignoring++
-  try {
-    return work()
-  } finally {
-    ignoring--
-  }
+/** What `fetch` does inside with timers and signals says nothing. Calls can be nested. */
+export function takeNotes(isOn: boolean): void {
+  ignoring += isOn ? -1 : 1
 }
 
 /** Runs `work` later without keeping the app alive. */

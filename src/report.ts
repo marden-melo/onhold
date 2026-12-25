@@ -1,3 +1,4 @@
+import type { Escape } from './escapes.ts'
 import type { Evidence, Frame, Hold, Notes, Wait } from './evidence.ts'
 import { locate } from './places.ts'
 
@@ -31,6 +32,8 @@ export interface Report {
   findings: Finding[]
   /** Hosts on this computer, which are not judged. */
   local: { host: string; calls: number }[]
+  /** Processes and worker threads of the app whose calls are not here. */
+  unwatched: Escape[]
 }
 
 /** From the worst to the best. */
@@ -40,11 +43,12 @@ interface Options {
   max: number
   folder: string
   silenced: readonly string[]
+  unwatched: Escape[]
   inSource: (frame: Frame) => Frame
 }
 
 export function createReport(notes: readonly Notes[], options: Options): Report {
-  const { max, folder, silenced, inSource } = options
+  const { max, folder, silenced, unwatched, inSource } = options
   const findings = new Map<string, Finding>()
   const local = new Map<string, number>()
   for (const evidence of notes.flatMap(({ evidence }) => evidence)) {
@@ -79,6 +83,7 @@ export function createReport(notes: readonly Notes[], options: Options): Report 
           (a.place ?? '').localeCompare(b.place ?? ''),
       ),
     local: [...local].map(([host, calls]) => ({ host, calls })),
+    unwatched,
   }
 }
 
@@ -137,6 +142,12 @@ export function newProblems(accepted: Report, { findings }: Report): Finding[] {
   )
 }
 
+/** What was not watched and is not in the accepted report. */
+export function newUnwatched(accepted: Report | undefined, { unwatched }: Report): Escape[] {
+  const known = new Set(accepted?.unwatched.map(({ name }) => name))
+  return unwatched.filter(({ name }) => !known.has(name))
+}
+
 export function parseReport(text: string): Report {
   const report = JSON.parse(text) as Partial<Report> | null
   const isValid = (finding: Partial<Finding> | null) =>
@@ -144,5 +155,6 @@ export function parseReport(text: string): Report {
   if (!Array.isArray(report?.findings) || !report.findings.every(isValid)) {
     throw new Error('it is not a report of onhold')
   }
-  return report as Report
+  // The first version did not have it.
+  return { ...(report as Report), unwatched: report.unwatched ?? [] }
 }

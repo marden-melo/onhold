@@ -113,7 +113,7 @@ A call is the same one while its host, file and library are the same. Its line c
 | `--baseline <file>` | Fail only for problems that are not in this report                       |
 | `--json`            | Print the report as JSON. What your command prints then goes to stderr   |
 
-The exit code of your command is kept. If it is 0, onhold exits with 1 when a call can wait for too long, and with 2 when it could not do what you asked or could not watch a process.
+The exit code of your command is kept. If it is 0, onhold exits with 1 when a call can wait for too long, and with 2 when it could not do what you asked or could not watch a process. `--save` and `--baseline` also accept the processes that are listed as not watched.
 
 ## How it knows
 
@@ -127,7 +127,9 @@ It was tested against local servers with the clients of the table above, with ap
 
 Without `--silence`, no call is changed, delayed or blocked. onhold loads a small file in each Node.js process through `NODE_OPTIONS`. It uses the diagnostics channels of Node.js and wraps `fetch`, `setTimeout`, `AbortSignal.timeout`, `AbortSignal.any` and the `addEventListener` of abort signals, only to take notes. On the machine of the measurements above, each call took less than 0.1 ms longer and each process less than 20 ms longer to start.
 
-You may notice it in two places: `NODE_OPTIONS` has one more option, and the stack of an error that comes from `fetch` can have one line of onhold.
+It also looks at the processes and worker threads that your app starts, to tell you about the ones that it can't watch.
+
+You may notice it in two places: `NODE_OPTIONS` has one more option, and the stack of an error that comes from `fetch` or from starting a process can have a line of onhold.
 
 It makes no network calls of its own. The report has hosts, files, lines and times. It never has URL paths, query strings, headers or bodies.
 
@@ -139,7 +141,7 @@ It makes no network calls of its own. The report has hosts, files, lines and tim
 - Some libraries, such as `got` and `stripe`, send the request later, when Node.js no longer knows who asked. The report then shows the library and "line not seen".
 - `--silence` acts on direct connections. Behind an HTTP proxy, the app connects to the proxy and not to the host.
 - The time to connect is not in the report. With an address that never replies, `fetch` gave up after about 12 seconds and `http` after about 77, which is a limit of macOS.
-- A process is not watched if a script replaces `NODE_OPTIONS` or if it starts with an environment without it, as some workers do. onhold warns about the first case when it sees it in your `package.json`.
+- A process is not watched if a script replaces `NODE_OPTIONS` or if it starts with an environment without it, as some workers do. The report lists them under `Not watched`. It does not see the ones that are started by a program that is not Node.js.
 - Apps that use the permission model of Node.js (`--permission`) do not start under onhold, unless they are allowed to read its files.
 
 It needs Node.js 22.18 or newer and has no dependencies.

@@ -114,6 +114,40 @@ describe('does not mix calls that start in the same instant', { concurrency: 3 }
   })
 })
 
+describe('does not lend the timer of other work to a call', { concurrency: 3 }, () => {
+  // The answer takes 30 ms, and the other work goes on after that.
+  const program = (call: string, ms: number) => `
+    import http from 'node:http'
+    const url = 'http://service.test:' + process.env.PORT
+    let answered
+    const over = new Promise((resolve) => (answered = resolve))
+    const work = over.then(() => new Promise((resolve) => setTimeout(resolve, ${ms})))
+    async function limited(promise, ms) {
+      let timer
+      const late = new Promise((_, reject) => (timer = setTimeout(() => reject(new Error('late')), ms)))
+      try { return await Promise.race([promise, late]) } finally { clearTimeout(timer) }
+    }
+    const call = ${call}
+    await Promise.all([call.then(answered), limited(work, 3000)])
+    await new Promise((resolve) => setTimeout(resolve, 300))`
+  const get = `new Promise((resolve) => http.get(url, (answer) => answer.resume().on('end', resolve)))`
+  const calls = { http: get, fetch: 'fetch(url).then((answer) => answer.text())' }
+
+  for (const [name, call] of Object.entries(calls)) {
+    it(name, async () => {
+      for (const ms of [12, 50]) {
+        const { report } = await reportOf(code(program(call, ms)))
+        assert.notEqual(report.findings[0]!.status, 'ok', `${ms} ms`)
+      }
+      const own = `limited(${call}, 4000)`
+      const { report } = await reportOf(
+        code(program(own, 20).replace('limited(work, 3000)', 'work')),
+      )
+      assert.deepEqual([report.findings[0]!.status, report.findings[0]!.limit], ['ok', 4000])
+    })
+  }
+})
+
 describe('does not take words for a limit', { concurrency: 3 }, () => {
   const url = `'http://service.test:' + process.env.PORT`
   const statusOf = async (program: string) => {

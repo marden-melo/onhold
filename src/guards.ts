@@ -127,6 +127,10 @@ function readTimer({ handle, listener, args }: Timer): Ends {
 const mayLimit = ({ libraries }: Timer | Listened, callers: string[]) =>
   !libraries.length || libraries.some((name) => callers.includes(name))
 
+/** Whether it ends things through an abort signal. */
+const aborts = ({ listener }: Timer) =>
+  /abort/i.test(typeof listener === 'function' ? listener.name + codeOf(listener) : '')
+
 const timerEnds = (timer: Timer): Ends => (timer.ends ??= readTimer(timer))
 
 function limitOf(signal: AbortSignal): { ms: number | null; certain: boolean } {
@@ -166,6 +170,11 @@ export class Guards {
   #atEnd: Set<Timer> | undefined
   #appHasSeenAnswer = false
   #isOver = false
+  #hasFailed = false
+  /** The timers that were cleared because the answer started or ended, and not at another time. */
+  readonly #cleared = new Set<Timer>()
+  /** Looks for more of them, while there is time. */
+  #lookForCleared: (() => void) | undefined
 
   /**
    * `libraries` are the packages that made the call for the app. `signal` is the one given to
@@ -186,16 +195,44 @@ export class Guards {
 
   /** The service started to answer, or the call failed before that. */
   answered(hasFailed: boolean): void {
+    this.#hasFailed = hasFailed
     this.#running = this.#lookAround(hasFailed)
+    this.#seeWhatIsCleared(this.#running)
     soon(() => (this.#appHasSeenAnswer = true))
   }
 
   /** The answer is complete or was cut, and the app was not told yet. */
   ended(hasFailed: boolean): void {
     this.#isOver = true
-    if (!this.#appHasSeenAnswer) return
-    const timers = this.#lookAround(hasFailed).map(({ timer }) => timer)
-    this.#atEnd = new Set(timers)
+    this.#hasFailed ||= hasFailed
+    const running = this.#lookAround(hasFailed)
+    this.#seeWhatIsCleared(running)
+    if (this.#appHasSeenAnswer) this.#atEnd = new Set(running.map(({ timer }) => timer))
+  }
+
+  #seeWhatIsCleared(found: Running[]): void {
+    this.#lookForCleared?.()
+    const timers = found.map(({ timer }) => timer).filter(isRunning)
+    const look = () => {
+      for (const timer of timers) if (!isRunning(timer)) this.#cleared.add(timer)
+    }
+    this.#lookForCleared = look
+    // Later in the event loop, it is more likely that something else has cleared them.
+    soon(() => {
+      if (this.#lookForCleared !== look) return
+      look()
+      this.#lookForCleared = undefined
+    })
+  }
+
+  /**
+   * Whether a timer has to do with this call, and not with something else that the app was doing at
+   * the same time. With an abort signal, what the app does with the answer can take longer.
+   */
+  #isOfThisCall(timer: Timer): boolean {
+    if (this.#cleared.has(timer)) return true
+    if (hasFired(timer)) return this.#hasFailed
+    return this.#signals().length > 0 && aborts(timer)
   }
 
   /**
@@ -205,11 +242,17 @@ export class Guards {
   verdict(phase: 'answer' | 'body'): Verdict {
     const limits: number[] = []
     const clues: (number | null)[] = []
+    this.#lookForCleared?.()
     const running = this.#running ?? this.#lookAround(false)
     const isOver = phase === 'answer' ? this.#running !== undefined : this.#isOver
     const guards = running.filter(
       ({ timer, ends, sameTurn }) =>
-        isOver && ends === 'yes' && sameTurn && timer.handle && !isRunning(timer),
+        isOver &&
+        ends === 'yes' &&
+        sameTurn &&
+        timer.handle &&
+        !isRunning(timer) &&
+        this.#isOfThisCall(timer),
     )
     const isOurs = this.#allHaveOne()
     for (const found of running) {
@@ -261,11 +304,16 @@ export class Guards {
     return found
   }
 
-  #addSignals(limits: number[], clues: (number | null)[], hasTimer: boolean): void {
-    const seen = this.#turn.signals
+  /** The signal given to the call or, when that can't be seen, the ones that may be it. */
+  #signals(): AbortSignal[] {
+    if (this.#own !== undefined) return this.#own ? [this.#own] : []
+    return this.#turn.signals
       .filter((found) => mayLimit(found, this.#libraries))
       .map(({ signal }) => signal)
-    const candidates = this.#own === undefined ? seen : this.#own ? [this.#own] : []
+  }
+
+  #addSignals(limits: number[], clues: (number | null)[], hasTimer: boolean): void {
+    const candidates = this.#signals()
     if (!candidates.length) return
     const known = candidates.map(limitOf)
     const times = known.map(({ ms }) => ms).filter((ms) => ms !== null)

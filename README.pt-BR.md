@@ -113,7 +113,7 @@ Uma chamada é a mesma enquanto o serviço, o arquivo e a biblioteca forem os me
 | `--baseline <arquivo>` | Falha só por problemas que não estão neste relatório                           |
 | `--json`               | Mostra o relatório em JSON. O que o seu comando mostra vai então para o stderr |
 
-O código de saída do seu comando é mantido. Se for 0, o onhold sai com 1 quando uma chamada pode esperar demais, e com 2 quando não conseguiu fazer o que você pediu ou observar um processo.
+O código de saída do seu comando é mantido. Se for 0, o onhold sai com 1 quando uma chamada pode esperar demais, e com 2 quando não conseguiu fazer o que você pediu ou observar um processo. O `--save` e o `--baseline` também aceitam os processos listados como não observados.
 
 ## Como ele sabe
 
@@ -127,7 +127,9 @@ Ele foi testado contra servidores locais com os clientes da tabela acima, com ap
 
 Sem `--silence`, nenhuma chamada é alterada, atrasada ou bloqueada. O onhold carrega um arquivo pequeno em cada processo Node.js por meio de `NODE_OPTIONS`. Ele usa os canais de diagnóstico do Node.js e envolve `fetch`, `setTimeout`, `AbortSignal.timeout`, `AbortSignal.any` e o `addEventListener` dos sinais de cancelamento, só para tomar notas. Na máquina das medições acima, cada chamada levou menos de 0,1 ms a mais, e cada processo menos de 20 ms a mais para começar.
 
-Você pode notá-lo em dois lugares: `NODE_OPTIONS` tem uma opção a mais, e a pilha de um erro que vem do `fetch` pode ter uma linha do onhold.
+Ele também olha os processos e worker threads que o seu app inicia, para avisar dos que não consegue observar.
+
+Você pode notá-lo em dois lugares: `NODE_OPTIONS` tem uma opção a mais, e a pilha de um erro que vem do `fetch` ou de iniciar um processo pode ter uma linha do onhold.
 
 Ele não faz nenhuma chamada de rede própria. O relatório tem serviços, arquivos, linhas e tempos. Nunca tem o caminho ou os parâmetros da URL, cabeçalhos ou conteúdo.
 
@@ -139,7 +141,7 @@ Ele não faz nenhuma chamada de rede própria. O relatório tem serviços, arqui
 - Algumas bibliotecas, como `got` e `stripe`, enviam a requisição mais tarde, quando o Node.js já não sabe quem pediu. O relatório mostra então a biblioteca e "line not seen".
 - O `--silence` age em conexões diretas. Atrás de um proxy HTTP, o app se conecta ao proxy, e não ao serviço.
 - O tempo para conectar não está no relatório. Com um endereço que nunca responde, o `fetch` desistiu depois de uns 12 segundos e o `http` depois de uns 77, que é um limite do macOS.
-- Um processo não é observado se um script substitui `NODE_OPTIONS` ou se ele começa com um ambiente sem essa variável, como fazem alguns workers. O onhold avisa do primeiro caso quando o vê no seu `package.json`.
+- Um processo não é observado se um script substitui `NODE_OPTIONS` ou se ele começa com um ambiente sem essa variável, como fazem alguns workers. O relatório mostra esses processos em `Not watched`. Ele não vê os que são iniciados por um programa que não é Node.js.
 - Apps que usam o modelo de permissões do Node.js (`--permission`) não iniciam com o onhold, a menos que possam ler os arquivos dele.
 
 Ele precisa do Node.js 22.18 ou mais novo e não tem dependências.

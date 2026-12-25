@@ -4,6 +4,7 @@
 
 - A listener or a timer that only writes to the log no longer counts as something that ends the call, even if its message has words such as "cancel" or "abort".
 - The timer of other work that the app does at the same time as a call no longer counts as the limit of that call. It has to be cleared at the moment when the call is over. If not, the line says `Unknown`.
+- When a process could not be watched, the exit code is 2 instead of 0.
 
 ## 0.1.0
 

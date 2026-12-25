@@ -114,6 +114,34 @@ describe('does not mix calls that start in the same instant', { concurrency: 3 }
   })
 })
 
+describe('does not take words for a limit', { concurrency: 3 }, () => {
+  const url = `'http://service.test:' + process.env.PORT`
+  const statusOf = async (program: string) => {
+    const { report, stderr } = await reportOf(code(`import http from 'node:http'\n${program}`))
+    assert.equal(report.findings.length, 1, stderr)
+    return report.findings[0]!.status
+  }
+  const get = (listener: string) =>
+    statusOf(`http.get(${url}, { timeout: 5000 }, (answer) => answer.resume())
+      .on('timeout', ${listener})`)
+
+  it('in a listener that only writes to the log', async () => {
+    assert.equal(await get(`() => console.warn('slow, the user may cancel')`), 'unknown')
+    assert.equal(await get('() => console.warn(`${1} to abort`) /* destroy it? */'), 'unknown')
+    assert.equal(await get(`function () { console.warn("it's late"); this.destroy() }`), 'ok')
+    assert.equal(await get('function () { console.warn(`${this.destroy()}`) }'), 'ok')
+  })
+
+  it('in a timer that only writes to the log', async () => {
+    const program = (action: string) => `
+      const timer = setTimeout(() => ${action}, 5000)
+      const answer = await fetch(${url})
+      await answer.text()
+      clearTimeout(timer)`
+    assert.equal(await statusOf(program(`console.warn('will cancel')`)), 'long')
+  })
+})
+
 describe('does not accuse without proof', { concurrency: 3 }, () => {
   it('says nothing about the rest of a stream of events', async () => {
     const { report } = await reportOf(

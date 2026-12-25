@@ -87,9 +87,21 @@ const ONLY_TELLS = /\b(console|log(ger)?|warn|info|debug)\b/i
 /** The timers that undici has for its connections. Its limits are read in another way. */
 const OF_UNDICI = /^on(Tick|ParserTimeout|NoStreamsTimeout|Http2.*Timeout)$/
 
+const TEXT_OR_COMMENT =
+  /\/\/[^\n]*|\/\*[^]*?\*\/|'(?:\\.|[^'\\\n])*'|"(?:\\.|[^"\\\n])*"|`(?:\\.|[^`\\])*`/g
+
+/**
+ * What a function does, without what it only says, as in `console.warn('the user may cancel')`.
+ * The code inside a template stays.
+ */
+const codeOf = (listener: unknown) =>
+  String(listener).replace(TEXT_OR_COMMENT, (text) =>
+    text.startsWith('`') ? `(${(text.match(/\$\{[^}]*\}/g) ?? []).join()})` : ' ',
+  )
+
 /** Whether a function ends a call, as far as its text tells. */
 export function endsCall(listener: unknown): Ends {
-  const text = String(listener)
+  const text = codeOf(listener)
   // The name tells what a bound function is, as in `controller.abort.bind(controller)`.
   const name = typeof listener === 'function' ? listener.name : ''
   if (ENDS.test(text) || ENDS.test(name)) return 'yes'
@@ -105,7 +117,7 @@ function readTimer({ handle, listener, args }: Timer): Ends {
   const ends = endsCall(listener)
   // The text often hands the work over: () => fail(new Error('late')), or
   // () => this._timeoutError('Timeout of ', 5000)
-  const text = String(listener)
+  const text = codeOf(listener)
   return ends === 'maybe' && /timeout|new \w*Error/i.test(text) && !ONLY_TELLS.test(text)
     ? 'yes'
     : ends

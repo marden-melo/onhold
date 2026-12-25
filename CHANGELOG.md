@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A listener or a timer that only writes to the log no longer counts as something that ends the call, even if its message has words such as "cancel" or "abort".
+
 ## 0.1.0
 
 First version.

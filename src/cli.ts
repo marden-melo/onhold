@@ -38,7 +38,7 @@ const HELP = `
     -v, --version
 
   Exit code: the one of your command. If it is 0, then 1 when a call can wait for too long
-  and 2 when onhold could not do what you asked.
+  and 2 when onhold could not do what you asked or could not watch a process.
 `
 
 const OPTIONS = {
@@ -87,6 +87,8 @@ async function main(args: string[]): Promise<number> {
     options.json ?? false,
   )
   const code = codeOf(ending)
+  /** What is missing in the report can't pass for a good result. */
+  const incomplete = failure ? 2 : 0
   if (failure) say(`a process of the app could not be watched: ${failure}`)
   if (!report) {
     say('the command did not start any Node.js process that could be watched.')
@@ -110,7 +112,7 @@ async function main(args: string[]): Promise<number> {
           (hold.to === null && (status === 'forever' || status === 'long')),
       ),
     )
-    return code || (isSlow ? 1 : 0)
+    return code || (isSlow ? 1 : incomplete)
   }
 
   if (!options.json) {
@@ -123,10 +125,10 @@ async function main(args: string[]): Promise<number> {
   }
   if (options.save !== undefined) save(options.save, report)
   if (!accepted)
-    return code || (options.save === undefined && report.findings.some(isProblem) ? 1 : 0)
+    return code || (options.save === undefined && report.findings.some(isProblem) ? 1 : incomplete)
   const problems = newProblems(accepted, report)
   console.error(`\n${formatNew(problems)}`)
-  return code || (problems.length ? 1 : 0)
+  return code || (problems.length ? 1 : incomplete)
 }
 
 interface Watched {

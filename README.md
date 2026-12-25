@@ -113,7 +113,7 @@ A call is the same one while its host, file and library are the same. Its line c
 | `--baseline <file>` | Fail only for problems that are not in this report                       |
 | `--json`            | Print the report as JSON. What your command prints then goes to stderr   |
 
-The exit code of your command is kept. If it is 0, onhold exits with 1 when a call can wait for too long, and with 2 when it could not do what you asked.
+The exit code of your command is kept. If it is 0, onhold exits with 1 when a call can wait for too long, and with 2 when it could not do what you asked or could not watch a process.
 
 ## How it knows
 

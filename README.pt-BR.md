@@ -113,7 +113,7 @@ Uma chamada é a mesma enquanto o serviço, o arquivo e a biblioteca forem os me
 | `--baseline <arquivo>` | Falha só por problemas que não estão neste relatório                           |
 | `--json`               | Mostra o relatório em JSON. O que o seu comando mostra vai então para o stderr |
 
-O código de saída do seu comando é mantido. Se for 0, o onhold sai com 1 quando uma chamada pode esperar demais, e com 2 quando não conseguiu fazer o que você pediu.
+O código de saída do seu comando é mantido. Se for 0, o onhold sai com 1 quando uma chamada pode esperar demais, e com 2 quando não conseguiu fazer o que você pediu ou observar um processo.
 
 ## Como ele sabe
 

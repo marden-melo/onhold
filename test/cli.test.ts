@@ -187,6 +187,31 @@ describe('the command line', { concurrency: 3 }, () => {
     assert.match(stderr, /the "dev" script in package\.json replaces NODE_OPTIONS/)
   })
 
+  it('does not end well when a process could not be watched', async () => {
+    const file = writeFile(
+      'breaks.cjs',
+      `if (process.env.BROKEN) {
+        require('node:diagnostics_channel').subscribe = () => { throw new Error('not here') }
+        require('node:module').syncBuiltinESMExports()
+      }`,
+    )
+    const parent = writeFile(
+      'two.cjs',
+      `const env = { ...process.env, BROKEN: '1' }
+      require('node:child_process').spawnSync(process.execPath, ['--eval', '0'], { env })
+      process.exitCode = Number(process.env.EXIT)`,
+    )
+    for (const [EXIT, expected] of [
+      ['0', 2],
+      ['5', 5],
+    ] as const) {
+      const env = { NODE_OPTIONS: `--require ${JSON.stringify(file)}`, EXIT }
+      const { stderr, code: exit } = await onhold([], [parent], { env })
+      if (EXIT === '0') assert.match(stderr, /could not be watched: Error: not here/)
+      assert.equal(exit, expected, stderr)
+    }
+  })
+
   it('explains what it can not do', async () => {
     const cases: [string[], RegExp, number][] = [
       [[], /Say what to run/, 2],

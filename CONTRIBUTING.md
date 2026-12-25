@@ -35,6 +35,7 @@ node src/cli.ts -- node examples/server.js
 | `src/evidence.ts`      | What the app writes and the command line reads                   |
 | `src/cli.ts`           | The command line                                                 |
 | `src/run.ts`           | Runs your command and passes signals and the exit code along     |
+| `src/escapes.ts`       | Finds the processes that start without the preload               |
 | `src/node-options.ts`  | Adds the preload to `NODE_OPTIONS`                               |
 | `src/notes.ts`         | The temporary folder with what each process wrote                |
 | `src/silent-server.ts` | The servers that never answer, with the help of `certificate.ts` |

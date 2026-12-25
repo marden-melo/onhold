@@ -2,8 +2,17 @@
 import { readFileSync, writeFileSync } from 'node:fs'
 import { constants } from 'node:os'
 import { parseArgs } from 'node:util'
+import type { Escape } from './escapes.ts'
 import { DIR_VARIABLE, SILENCE_VARIABLE } from './evidence.ts'
-import { formatHolds, formatNew, formatReport, parseTime, waited, worstHost } from './format.ts'
+import {
+  formatHolds,
+  formatNew,
+  formatReport,
+  formatUnwatched,
+  parseTime,
+  waited,
+  worstHost,
+} from './format.ts'
 import { findScriptThatReplacesOptions, withPreload } from './node-options.ts'
 import { Notebook } from './notes.ts'
 import {
@@ -11,6 +20,7 @@ import {
   isLocal,
   isProblem,
   newProblems,
+  newUnwatched,
   parseReport,
   type Report,
 } from './report.ts'
@@ -80,31 +90,39 @@ async function main(args: string[]): Promise<number> {
     )
   }
 
-  const { ending, report, called, endedAt, failure } = await watch(
+  const { ending, report, called, endedAt, failure, unwatched } = await watch(
     command,
     hosts,
     max,
     options.json ?? false,
   )
   const code = codeOf(ending)
-  /** What is missing in the report can't pass for a good result. */
-  const incomplete = failure ? 2 : 0
   if (failure) say(`a process of the app could not be watched: ${failure}`)
   if (!report) {
     say('the command did not start any Node.js process that could be watched.')
+    if (unwatched.length) console.error(`\n${formatUnwatched(unwatched)}`)
     return code || 2
   }
+
+  // To save the report is to accept what is in it.
+  const others = newUnwatched(options.save === undefined ? accepted : report, report)
+  /** What is missing in the report can't pass for a good result. */
+  const incomplete = failure || others.length ? 2 : 0
 
   const color = Boolean(process.stderr.isTTY) && !process.env.NO_COLOR
   if (options.json) console.log(JSON.stringify(report, null, 2))
 
   if (hosts.length) {
     if (!report.findings.length) {
-      const others = called.length ? ` It called ${called.join(', ')}.` : ''
-      say(`the app did not call ${hosts.join(' or ')}, so nothing was put on hold.${others}`)
+      const hint = called.length ? ` It called ${called.join(', ')}.` : ''
+      say(`the app did not call ${hosts.join(' or ')}, so nothing was put on hold.${hint}`)
+      if (unwatched.length) console.error(`\n${formatUnwatched(unwatched, { color })}`)
       return code || 2
     }
-    if (!options.json) console.error(`\n${formatHolds(report, { color, endedAt })}`)
+    if (!options.json) {
+      console.error(`\n${formatHolds(report, { color, endedAt })}`)
+      if (unwatched.length) console.error(`\n${formatUnwatched(unwatched, { color })}`)
+    }
     const isSlow = report.findings.some(({ status, holds = [] }) =>
       holds.some(
         (hold) =>
@@ -124,10 +142,15 @@ async function main(args: string[]): Promise<number> {
     }
   }
   if (options.save !== undefined) save(options.save, report)
-  if (!accepted)
-    return code || (options.save === undefined && report.findings.some(isProblem) ? 1 : incomplete)
+  if (!accepted) {
+    const isBad = options.save === undefined && report.findings.some(isProblem)
+    return code || (isBad ? 1 : incomplete)
+  }
   const problems = newProblems(accepted, report)
-  console.error(`\n${formatNew(problems)}`)
+  if (problems.length || !others.length) console.error(`\n${formatNew(problems)}`)
+  if (others.length) {
+    console.error(`\nNot in the accepted report: ${others.map(({ name }) => name).join(', ')}`)
+  }
   return code || (problems.length ? 1 : incomplete)
 }
 
@@ -139,6 +162,7 @@ interface Watched {
   /** Every host that the app called. */
   called: string[]
   failure: string | undefined
+  unwatched: Escape[]
 }
 
 async function watch(
@@ -160,10 +184,11 @@ async function watch(
     const endedAt = Date.now()
     const notes = await notebook.readLast()
     const folder = process.cwd()
-    const options = { max, folder, silenced: hosts, inSource: sourceReader() }
+    const unwatched = notebook.escapes()
+    const options = { max, folder, silenced: hosts, unwatched, inSource: sourceReader() }
     const report = notes.length ? createReport(notes, options) : undefined
     const called = [...new Set(notes.flatMap(({ evidence }) => evidence.map(({ host }) => host)))]
-    return { ending, endedAt, report, called, failure: notebook.failure() }
+    return { ending, endedAt, report, called, failure: notebook.failure(), unwatched }
   } finally {
     silent?.stop()
     notebook.remove()

@@ -2,6 +2,7 @@ import { mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { readEscapes, type Escape } from './escapes.ts'
 import type { Notes } from './evidence.ts'
 
 /** A command such as `npm run dev` can end a little before the app that it started. */
@@ -15,6 +16,11 @@ export class Notebook {
     return readdirSync(this.folder)
       .filter((name) => name.endsWith('.json'))
       .map((name) => JSON.parse(readFileSync(join(this.folder, name), 'utf8')) as Notes)
+  }
+
+  /** The processes and threads that started without the preload. */
+  escapes(): Escape[] {
+    return readEscapes(this.folder)
   }
 
   /** Why a process could not be watched, if that happened. */

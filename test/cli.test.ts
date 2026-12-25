@@ -96,6 +96,32 @@ describe('the command line', { concurrency: 3 }, () => {
     assert.deepEqual(report.findings.map(nameOf), ['http-forever', 'fetch-long'])
   })
 
+  it('says which processes and workers it did not watch', async () => {
+    const parent = writeFile(
+      'escapes.mjs',
+      `import { spawn } from 'node:child_process'
+      import { Worker } from 'node:worker_threads'
+      const env = { PATH: process.env.PATH }
+      spawn(process.execPath, ['./other.js'], { env }).on('error', () => {})
+      new Worker('', { eval: true, env })
+      new Worker('', { eval: true })`,
+    )
+    const first = await onhold([], [parent])
+    assert.match(first.stderr, /Not watched, .*\n +\(child process other\.js\) +the app/)
+    assert.match(first.stderr, /\n +\(a worker thread\) +the app started it with an env/)
+    assert.equal(first.code, 2, first.stderr)
+
+    const file = join(folder, 'unwatched.json')
+    assert.equal((await onhold(['--save', file], [parent])).code, 0)
+    const same = await onhold(['--baseline', file], [parent])
+    assert.match(same.stderr, /Nothing new/)
+    assert.equal(same.code, 0)
+    const old = writeFile('old.json', '{"findings":[]}')
+    const other = await onhold(['--baseline', old], [parent])
+    assert.match(other.stderr, /Not in the accepted report: .*\(a worker thread\)/)
+    assert.equal(other.code, 2)
+  })
+
   it('leaves out what package managers do', async () => {
     const bin = join(folder, 'node_modules', 'npm', 'bin')
     mkdirSync(bin, { recursive: true })
@@ -177,8 +203,10 @@ describe('the command line', { concurrency: 3 }, () => {
     const cwd = join(folder, 'scripts')
     mkdirSync(cwd)
     writeFileSync(join(cwd, 'package.json'), '{"scripts":{"hello":"node -p 6*7"}}')
-    const { stdout } = await execute([cli, '--', 'npm', 'run', '--silent', 'hello'], { cwd })
+    const command = [cli, '--', 'npm', 'run', '--silent', 'hello']
+    const { stdout, stderr, code: exit } = await execute(command, { cwd })
     assert.equal(stdout.trim(), '42')
+    assert.equal(exit, 0, stderr)
   })
 
   it('warns when a script replaces NODE_OPTIONS', async () => {

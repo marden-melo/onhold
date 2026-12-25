@@ -1,3 +1,4 @@
+import type { Escape } from './escapes.ts'
 import type { Hold } from './evidence.ts'
 import { isProblem, type Finding, type Report, type Status } from './report.ts'
 
@@ -52,8 +53,15 @@ export function formatReport(report: Report, { color = false }: FormatOptions = 
     const list = local.map(({ host, calls }) => `${host} (${plural(calls, 'call')})`).join(', ')
     lines.push('', paint.dim(`Not checked, on this computer: ${list}`))
   }
+  if (report.unwatched.length) lines.push('', formatUnwatched(report.unwatched, { color }))
   return lines.join('\n')
 }
+
+export const formatUnwatched = (unwatched: Escape[], { color = false }: FormatOptions = {}) =>
+  [
+    painter(color).yellow('Not watched, so their calls are not here'),
+    ...table(unwatched.map(({ name, reason }) => [name, reason])),
+  ].join('\n')
 
 const columns = ({ host, place, library, client }: Finding) => [
   host,

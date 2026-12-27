@@ -18,7 +18,7 @@ import {
   type Wait,
 } from './evidence.ts'
 import { captureFrames, librariesOf } from './frames.ts'
-import { endsCall, Guards, later, takeNotes, watchGuards } from './guards.ts'
+import { endsCall, Guards, later, takeNotes, takeSignalOfRequest, watchGuards } from './guards.ts'
 import { locate } from './places.ts'
 import { silence } from './silence.ts'
 
@@ -118,6 +118,7 @@ function start(
   request: object,
   address: URL,
   readLimits: Call['readLimits'],
+  signal?: AbortSignal,
 ): Call {
   const origin = client === 'http' ? undefined : fetching
   const previous = redirects.get(address.href)
@@ -125,12 +126,15 @@ function start(
   const port = Number(address.port) || (address.protocol === 'https:' ? 443 : 80)
   const frames = previous?.frames ?? origin?.frames ?? captureFrames()
   const place = JSON.stringify([address.host, frames])
+  const libraries = librariesOf(frames)
+  const listeners = origin ? [...libraries, 'Request'] : libraries
   const call: Call = {
     host: address.hostname,
     port,
     client: previous?.client ?? (origin ? 'fetch' : client),
     frames,
-    guards: previous?.guards.next() ?? new Guards(librariesOf(frames), origin?.signal),
+    guards:
+      previous?.guards.next() ?? new Guards(libraries, origin ? origin.signal : signal, listeners),
     readLimits,
     isNew: !places.has(place),
   }
@@ -408,12 +412,14 @@ function bySymbol(holder: unknown, name: string): unknown {
 
 function watchHttp(): void {
   listen<{ request: ClientRequest }>('http.client.request.created', ({ request }) => {
+    const signal = takeSignalOfRequest()
     const address = addressOf(request)
     if (!address) return
-    const call = start('http', request, address, () => {
+    const readLimits = () => {
       const wait = socketLimit(request)
       return { answer: wait, body: wait }
-    })
+    }
+    const call = start('http', request, address, readLimits, signal)
     request.once('close', () => quietly(() => ended(call)))
     // A WebSocket was opened, and it is not a call any more. Node.js closes the connection when
     // nobody listens to this event, so we only do it when the app does.

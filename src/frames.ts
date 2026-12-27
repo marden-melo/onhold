@@ -27,6 +27,23 @@ export function librariesAlone(): string[] {
   return files.every(isLibrary) ? packagesOf(files) : []
 }
 
+/**
+ * Who has just started to listen to a signal: `http` for a request of Node.js, `Request` for the
+ * object of that name, a package, or null for the app and for the rest of Node.js.
+ */
+export function findListener(): string | null {
+  for (const site of captureSites()) {
+    const file = site.getFileName() ?? site.getScriptNameOrSourceURL()
+    if (!file || isOwn(file)) continue
+    if (file === 'node:_http_client') return 'http'
+    if (file.startsWith('node:internal/deps/undici/')) return 'Request'
+    if (file.startsWith('node:')) continue
+    const line = site.getLineNumber() ?? 1
+    return packageOf(inSource({ file, line, column: site.getColumnNumber() ?? 1 }).file)
+  }
+  return null
+}
+
 /** The packages between a call and the app. */
 export function librariesOf(frames: readonly Frame[]): string[] {
   const index = frames.findIndex(({ file }) => !isLibrary(file))

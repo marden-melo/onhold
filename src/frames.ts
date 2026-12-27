@@ -27,6 +27,9 @@ export function librariesAlone(): string[] {
   return files.every(isLibrary) ? packagesOf(files) : []
 }
 
+/** Where Node.js keeps the requests of `node:http`. Newer versions, such as 26.15, use the second. */
+const HTTP_CLIENT = new Set(['node:_http_client', 'node:internal/http/client'])
+
 /**
  * Who has just started to listen to a signal: `http` for a request of Node.js, `Request` for the
  * object of that name, a package, or null for the app and for the rest of Node.js.
@@ -35,7 +38,7 @@ export function findListener(): string | null {
   for (const site of captureSites()) {
     const file = site.getFileName() ?? site.getScriptNameOrSourceURL()
     if (!file || isOwn(file)) continue
-    if (file === 'node:_http_client') return 'http'
+    if (HTTP_CLIENT.has(file)) return 'http'
     if (file.startsWith('node:internal/deps/undici/')) return 'Request'
     if (file.startsWith('node:')) continue
     const line = site.getLineNumber() ?? 1

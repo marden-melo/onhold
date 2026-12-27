@@ -3,7 +3,7 @@
  * says which timer belongs to which call, so it is learned from what the app does with them.
  */
 import { createRequire, syncBuiltinESMExports } from 'node:module'
-import { librariesAlone } from './frames.ts'
+import { findListener, librariesAlone } from './frames.ts'
 
 // The app may replace these later, for example with fake timers.
 const { setTimeout: realSetTimeout, setImmediate: realSetImmediate } = globalThis
@@ -43,6 +43,8 @@ interface Turn {
   calls: number
   /** The packages that made the calls. */
   libraries: string[]
+  /** Who may listen to the signals of these calls, once for each call. */
+  listeners: string[]
   timers: Timer[]
   signals: Listened[]
 }
@@ -51,6 +53,8 @@ interface Turn {
 interface Listened {
   signal: AbortSignal
   libraries: string[]
+  /** Who listens. Null when it is not something that makes calls. */
+  listener: string | null
 }
 
 /** Timers shorter than this are not there to limit a call. */
@@ -65,7 +69,7 @@ let ignoring = 0
 
 function currentTurn(): Turn {
   if (!turn) {
-    turn = { calls: 0, libraries: [], timers: [], signals: [] }
+    turn = { calls: 0, libraries: [], listeners: [], timers: [], signals: [] }
     realSetImmediate(() => {
       earlier = [...earlier, ...turn!.timers].filter(isRunning).slice(-REMEMBERED_TIMERS)
       turn = undefined
@@ -145,6 +149,15 @@ function limitOf(signal: AbortSignal): { ms: number | null; certain: boolean } {
   }
 }
 
+/**
+ * The signal given to the request of `node:http` that was just created. Node.js listens to it while
+ * it creates the request, so it has to be asked for each one, and it belongs to no other call.
+ */
+export function takeSignalOfRequest(): AbortSignal | undefined {
+  const index = turn?.signals.findLastIndex(({ listener }) => listener === 'http') ?? -1
+  return index < 0 ? undefined : turn!.signals.splice(index, 1)[0]!.signal
+}
+
 /** A timer, and whether its text says that it ends something. */
 interface Running {
   timer: Timer
@@ -164,6 +177,8 @@ export class Guards {
   readonly #libraries: string[]
   readonly #turn: Turn
   readonly #own: AbortSignal | null | undefined
+  /** Who listens to the signal of this call, when the signal itself can't be seen. */
+  readonly #listeners: string[]
   /** What was running when the answer came, or undefined if it did not come yet. */
   #running: Running[] | undefined
   /** The ones still running at the end of the answer, or undefined if it came all at once. */
@@ -178,19 +193,28 @@ export class Guards {
 
   /**
    * `libraries` are the packages that made the call for the app. `signal` is the one given to
-   * the call. Undefined means that it can't be seen from here.
+   * the call. Undefined means that it can't be seen from here, and then `Request` is among the
+   * `listeners` if the call was made with one.
    */
-  constructor(libraries: string[], signal?: AbortSignal | null, previous?: Guards) {
+  constructor(
+    libraries: string[],
+    signal?: AbortSignal | null,
+    listeners: string[] = libraries,
+    previous?: Guards,
+  ) {
     this.#libraries = libraries
     this.#turn = previous ? previous.#turn : currentTurn()
     this.#own = signal
+    this.#listeners = listeners
     this.#turn.libraries.push(...libraries)
-    if (!previous && !(signal && limitOf(signal).certain)) this.#turn.calls++
+    if (previous || (signal && limitOf(signal).certain)) return
+    this.#turn.calls++
+    if (signal === undefined) this.#turn.listeners.push(...listeners)
   }
 
   /** For the call that follows a redirect, which has the limits of the first one. */
   next(): Guards {
-    return new Guards(this.#libraries, this.#own, this)
+    return new Guards(this.#libraries, this.#own, this.#listeners, this)
   }
 
   /** The service started to answer, or the call failed before that. */
@@ -275,12 +299,13 @@ export class Guards {
    * If not, one of the calls has no limit, and it may be this one.
    */
   #allHaveOne(): boolean {
-    const { calls, libraries, timers, signals: seen } = this.#turn
+    const { calls, libraries, listeners, timers, signals: seen } = this.#turn
     const enders = timers.filter(
       (timer) => mayLimit(timer, libraries) && timerEnds(timer) === 'yes',
     )
     const known = seen.filter(
-      (found) => mayLimit(found, libraries) && limitOf(found.signal).ms !== null,
+      ({ listener, signal }) =>
+        listener !== null && listeners.includes(listener) && limitOf(signal).ms !== null,
     )
     return enders.length + known.length >= calls
   }
@@ -312,14 +337,34 @@ export class Guards {
       .map(({ signal }) => signal)
   }
 
+  /**
+   * Whether this signal was given to the call. Many things listen to signals, so when it can't be
+   * seen it has to be who made the call, with a signal for each of the calls that it made.
+   */
+  #isGiven(signal: AbortSignal): boolean {
+    if (this.#own) return true
+    const { listeners, signals: seen } = this.#turn
+    return this.#listeners.some((name) => {
+      const known = seen.filter(
+        (found) => found.listener === name && limitOf(found.signal).ms !== null,
+      )
+      return (
+        known.some((found) => found.signal === signal) &&
+        known.length >= listeners.filter((listener) => listener === name).length
+      )
+    })
+  }
+
   #addSignals(limits: number[], clues: (number | null)[], hasTimer: boolean): void {
     const candidates = this.#signals()
     if (!candidates.length) return
     const known = candidates.map(limitOf)
-    const times = known.map(({ ms }) => ms).filter((ms) => ms !== null)
-    const isOurs = this.#own || this.#allHaveOne()
-    if (times.length && isOurs) limits.push(Math.max(...times))
-    else if (times.length) clues.push(Math.max(...times))
+    const timesOf = (list: AbortSignal[]) =>
+      list.map((signal) => limitOf(signal).ms).filter((ms) => ms !== null)
+    const given = timesOf(candidates.filter((signal) => this.#isGiven(signal)))
+    const others = timesOf(candidates.filter((signal) => !this.#isGiven(signal)))
+    if (given.length) limits.push(Math.max(...given))
+    if (others.length) clues.push(Math.max(...others))
     if (!hasTimer && known.some(({ certain }) => !certain)) clues.push(null)
   }
 }
@@ -403,7 +448,11 @@ export function watchGuards(): void {
     value: new Proxy(addEventListener, {
       apply(target, self, args) {
         if (!ignoring && args[0] === 'abort' && self instanceof AbortSignal) {
-          currentTurn().signals.push({ signal: self, libraries: librariesAlone() })
+          currentTurn().signals.push({
+            signal: self,
+            libraries: librariesAlone(),
+            listener: findListener(),
+          })
         }
         return Reflect.apply(target, self, args) as unknown
       },

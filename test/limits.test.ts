@@ -103,9 +103,69 @@ describe('does not mix calls that start in the same instant', { concurrency: 3 }
     assert.notEqual((await together('axios-signal-ok', 'http-forever'))['http-forever'], 'ok')
   })
 
+  it('never lends the signal of other work to a call', async () => {
+    const statusesOf = async (work: string) => {
+      const { report, stderr } = await reportOf(
+        code(`import http from 'node:http'
+        import { EventEmitter, once } from 'node:events'
+        const get = (name, options = {}) => new Promise((resolve, reject) => {
+          const url = 'http://' + name + '.test:' + process.env.PORT
+          http.get(url, { agent: false, ...options }, (answer) => answer.resume().on('end', resolve)).on('error', reject)
+        })
+        const signal = AbortSignal.timeout(5000)
+        ${work}`),
+      )
+      const found = report.findings.map((finding) => [nameOf(finding), finding.status])
+      assert.ok(found.length, stderr)
+      return Object.fromEntries(found) as Record<string, string>
+    }
+    const event = `const events = new EventEmitter()
+      setTimeout(() => events.emit('ready'), 15)
+      await Promise.all([once(events, 'ready', { signal }), get('alone')])`
+    assert.deepEqual(await statusesOf(event), { alone: 'unknown' })
+    // The signal of the first call is known, so the other one has none.
+    const listened = `signal.addEventListener('abort', () => console.log('late'))
+      await Promise.all([get('limited', { signal }), get('alone')])`
+    const both = await statusesOf(listened)
+    assert.equal(both.limited, 'ok')
+    assert.notEqual(both.alone, 'ok')
+    const timer = `const timer = setTimeout(() => { throw new Error('the job is late') }, 30_000)
+      await Promise.all([get('limited', { signal }), get('alone')])
+      setTimeout(() => clearTimeout(timer), 50)`
+    const others = await statusesOf(timer)
+    assert.equal(others.limited, 'ok')
+    assert.notEqual(others.alone, 'ok')
+    // A request that never becomes a call does not leave its signal behind.
+    const socket = `http.get({ socketPath: '/there/is/none', signal }).on('error', () => {})
+      await get('alone')`
+    assert.notEqual((await statusesOf(socket)).alone, 'ok')
+    // What the app does with a signal by itself can be a limit, and there is no proof.
+    const own = `const request = http.get('http://own.test:' + process.env.PORT)
+      signal.addEventListener('abort', () => request.destroy())
+      await new Promise((resolve) => request.on('response', (answer) => answer.resume().on('end', resolve)))`
+    assert.deepEqual(await statusesOf(own), { own: 'unknown' })
+  })
+
+  it('never lends the signal of a library to another call of it', async () => {
+    const found = await together('axios-signal-ok', 'axios-forever')
+    assert.notEqual(found['axios-forever'], 'ok')
+    // The timer of something else does not make up for the missing signal.
+    const { report } = await reportOf(
+      code(`import axios from 'axios'
+      const get = (name, options) => axios.get('http://' + name + '.test:' + process.env.PORT, options)
+      const timer = setTimeout(() => { throw new Error('the job is late') }, 30_000)
+      await Promise.all([get('limited', { signal: AbortSignal.timeout(5000) }), get('alone')])
+      setTimeout(() => clearTimeout(timer), 50)`),
+    )
+    const forever = report.findings.find((finding) => nameOf(finding) === 'alone')!
+    assert.notEqual(forever.status, 'ok')
+  })
+
   it('accepts calls that have a limit each', async () => {
     const pairs = [
       ['axios-signal-ok', 'http-signal-ok'],
+      ['fetch-controller-ok', 'http-signal-ok'],
+      ['fetch-request-signal-ok', 'axios-signal-ok'],
       ['fetch-controller-ok', 'got-ok'],
     ]
     for (const pair of pairs) {

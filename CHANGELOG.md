@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- A call without a limit is no longer said to end in time because something else in the app had a signal with a time at the same moment, such as an event, another call or a database. When it can't be seen whose signal it is, the call goes under `Unknown`.
+
 ## 0.1.0
 
 First version.
